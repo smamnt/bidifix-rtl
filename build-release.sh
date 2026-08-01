@@ -1,0 +1,50 @@
+#!/bin/zsh
+set -euo pipefail
+
+PROJECT_DIR="${0:A:h}"
+WORK_DIR="$PROJECT_DIR/build"
+OUTPUT_DIR="${PROJECT_DIR:h:h}/outputs"
+APP_DIR="$OUTPUT_DIR/BidiFix RTL.app"
+CONTENTS_DIR="$APP_DIR/Contents"
+MACOS_DIR="$CONTENTS_DIR/MacOS"
+SIGNING_IDENTITY="${BIDIFIX_SIGN_IDENTITY:--}"
+
+mkdir -p "$WORK_DIR" "$OUTPUT_DIR"
+rm -rf "$APP_DIR"
+mkdir -p "$MACOS_DIR" "$CONTENTS_DIR/Resources"
+
+for ARCH in arm64 x86_64; do
+  clang \
+    -arch "$ARCH" \
+    -mmacosx-version-min=14.0 \
+    -O2 \
+    -c "$PROJECT_DIR/Native/PipeLauncher.c" \
+    -o "$WORK_DIR/PipeLauncher-$ARCH.o"
+
+  swiftc \
+    -O \
+    -target "$ARCH-apple-macos14.0" \
+    -module-cache-path "/private/tmp/bidifix-module-cache-$ARCH" \
+    -import-objc-header "$PROJECT_DIR/Native/PipeLauncher.h" \
+    -framework AppKit \
+    -framework Foundation \
+    "$PROJECT_DIR/Sources/DirectionScript.swift" \
+    "$PROJECT_DIR/Sources/CDPPipeController.swift" \
+    "$PROJECT_DIR/Sources/AppDelegate.swift" \
+    "$PROJECT_DIR/Sources/main.swift" \
+    "$WORK_DIR/PipeLauncher-$ARCH.o" \
+    -o "$WORK_DIR/BidiFix-$ARCH"
+done
+
+lipo -create "$WORK_DIR/BidiFix-arm64" "$WORK_DIR/BidiFix-x86_64" -output "$MACOS_DIR/BidiFix"
+cp "$PROJECT_DIR/Info.plist" "$CONTENTS_DIR/Info.plist"
+chmod +x "$MACOS_DIR/BidiFix"
+
+if [[ "$SIGNING_IDENTITY" == "-" ]]; then
+  codesign --force --options runtime --timestamp=none --sign - "$APP_DIR"
+else
+  codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$APP_DIR"
+fi
+
+codesign --verify --strict --verbose=2 "$APP_DIR"
+echo "$APP_DIR"

@@ -1,0 +1,67 @@
+const fs = require("fs");
+
+const swiftSource = fs.readFileSync(process.argv[2], "utf8");
+const match = swiftSource.match(/#\"\"\"\n([\s\S]*?)\n\"\"\"#/);
+if (!match) throw new Error("Injected script not found");
+const injectedSource = match[1];
+
+class FakeElement {}
+global.Element = FakeElement;
+global.HTMLElement = FakeElement;
+global.MutationObserver = class { observe() {} };
+global.window = {};
+const capturedStyle = { textContent: "" };
+global.document = {
+  head: { appendChild() {} },
+  documentElement: {},
+  getElementById() { return capturedStyle; },
+  createElement() { return capturedStyle; },
+  querySelectorAll() { return []; },
+  addEventListener() {}
+};
+
+new Function(injectedSource)();
+const directionFor = window.__bidiFixDirectionForTest;
+const textFor = window.__bidiFixTextForTest;
+if (typeof directionFor !== "function") throw new Error("Direction test hook missing");
+if (typeof textFor !== "function") throw new Error("Editor text test hook missing");
+
+const cases = [
+  ["ChatGPT لطفاً این کار را ادامه بده", "rtl"],
+  ["GitHub یک ابزار مدیریت کد است", "rtl"],
+  ["سلام ChatGPT", "rtl"],
+  ["ChatGPT can answer this question in English", "ltr"],
+  ["The Persian word سلام means hello", "ltr"]
+];
+
+for (const [text, expected] of cases) {
+  const actual = directionFor(text);
+  if (actual !== expected) {
+    throw new Error(`Direction mismatch for ${JSON.stringify(text)}: expected ${expected}, got ${actual}`);
+  }
+}
+
+const liveTextarea = {
+  tagName: "TEXTAREA",
+  value: "ChatGPT لطفاً این کار را ادامه بده",
+  innerText: "",
+  textContent: ""
+};
+if (directionFor(textFor(liveTextarea)) !== "rtl") {
+  throw new Error("Live textarea value was not detected as RTL");
+}
+
+if (!capturedStyle.textContent.includes("unicode-bidi: isolate")) {
+  throw new Error("RTL isolation CSS is missing");
+}
+if (capturedStyle.textContent.includes("unicode-bidi: plaintext")) {
+  throw new Error("plaintext bidi mode reintroduced the first-English-word bug");
+}
+for (const selector of ["[role='dialog']", "[role='alertdialog']", "[data-testid*='approval']", "[data-testid*='permission']"]) {
+  if (!injectedSource.includes(selector)) throw new Error(`Approval selector missing: ${selector}`);
+}
+for (const selector of ["#prompt-textarea", ".ProseMirror", "[data-lexical-editor='true']"]) {
+  if (!injectedSource.includes(selector)) throw new Error(`Composer selector missing: ${selector}`);
+}
+
+console.log("Direction and approval regressions: OK");

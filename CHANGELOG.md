@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to BidiFix RTL are documented here.
+
+## 0.3.0 — 2026-08-01
+
+- Renamed the project to BidiFix RTL with independent branding.
+- Added reliable direction detection for live `textarea` values.
+- Added support for current ChatGPT composer implementations, including ProseMirror and Lexical.
+- Fixed Persian input that begins with an English word.
+- Added RTL handling for approval and permission cards.
+- Replaced `unicode-bidi: plaintext` with isolated bidirectional layout.
+- Added direction, editor, JavaScript syntax, and private-pipe regression tests.
+- Added bilingual public-release, privacy, security, and contribution documentation.
+
+## 0.2.0 — 2026-07-31
+
+- Replaced TCP remote debugging with Chromium's private inherited pipe transport.
+- Restricted script injection to ChatGPT's trusted internal application surface.
+- Added universal Apple Silicon and Intel builds.

@@ -1,0 +1,14 @@
+.DS_Store
+build/
+*.xcarchive
+*.dSYM/
+*.zip
+*.pkg
+*.dmg
+.swiftpm/
+.build/
+DerivedData/
+*.cer
+*.p12
+*.mobileprovision
+*.provisionprofile

@@ -1,0 +1,186 @@
+import Foundation
+
+final class CDPPipeController {
+    enum ControllerError: LocalizedError {
+        case launchFailed(Int32)
+        case invalidFileDescriptor
+        case pipeClosed
+
+        var errorDescription: String? {
+            switch self {
+            case .launchFailed(let code): return "اجرای ChatGPT با خطای \(code) ناموفق بود."
+            case .invalidFileDescriptor: return "ایجاد ارتباط خصوصی با ChatGPT ناموفق بود."
+            case .pipeClosed: return "ارتباط خصوصی با ChatGPT بسته شد."
+            }
+        }
+    }
+
+    var onActivation: (() -> Void)?
+    var onError: ((Error) -> Void)?
+
+    private let queue = DispatchQueue(label: "app.bidifix.cdp-pipe")
+    private var readHandle: FileHandle?
+    private var writeHandle: FileHandle?
+    private var readBuffer = Data()
+    private var nextCommandID = 1
+    private var pending: [Int: ([String: Any]) -> Void] = [:]
+    private var attachedTargets = Set<String>()
+    private var childPID: pid_t = 0
+
+    func launch(executablePath: String) throws {
+        var pid: pid_t = 0
+        var writeFD: Int32 = -1
+        var readFD: Int32 = -1
+        let result = bidifix_spawn_chatgpt(executablePath, &pid, &writeFD, &readFD)
+        guard result == 0 else { throw ControllerError.launchFailed(result) }
+        guard writeFD >= 0, readFD >= 0 else { throw ControllerError.invalidFileDescriptor }
+
+        childPID = pid
+        writeHandle = FileHandle(fileDescriptor: writeFD, closeOnDealloc: true)
+        readHandle = FileHandle(fileDescriptor: readFD, closeOnDealloc: true)
+        startReading()
+
+        queue.async { [weak self] in
+            self?.sendLocked(method: "Target.setDiscoverTargets", params: ["discover": true])
+            self?.discoverTargetsLocked()
+        }
+    }
+
+    func refresh() {
+        queue.async { [weak self] in self?.discoverTargetsLocked() }
+    }
+
+    func close() {
+        queue.sync {
+            readHandle?.readabilityHandler = nil
+            try? readHandle?.close()
+            try? writeHandle?.close()
+            readHandle = nil
+            writeHandle = nil
+            pending.removeAll()
+            attachedTargets.removeAll()
+        }
+    }
+
+    private func startReading() {
+        readHandle?.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            guard !data.isEmpty else {
+                self?.readHandle?.readabilityHandler = nil
+                self?.onError?(ControllerError.pipeClosed)
+                return
+            }
+            self?.queue.async { self?.consumeLocked(data) }
+        }
+    }
+
+    private func consumeLocked(_ data: Data) {
+        readBuffer.append(data)
+        while let separator = readBuffer.firstIndex(of: 0) {
+            let messageData = readBuffer.subdata(in: readBuffer.startIndex..<separator)
+            readBuffer.removeSubrange(readBuffer.startIndex...separator)
+            guard !messageData.isEmpty,
+                  let object = try? JSONSerialization.jsonObject(with: messageData),
+                  let message = object as? [String: Any] else { continue }
+            handleLocked(message)
+        }
+    }
+
+    private func handleLocked(_ message: [String: Any]) {
+        if let id = message["id"] as? Int, let completion = pending.removeValue(forKey: id) {
+            completion(message)
+            return
+        }
+
+        guard let method = message["method"] as? String,
+              let params = message["params"] as? [String: Any] else { return }
+
+        switch method {
+        case "Target.targetCreated":
+            if let targetInfo = params["targetInfo"] as? [String: Any] {
+                attachIfNeededLocked(targetInfo)
+            }
+        case "Target.targetInfoChanged":
+            if let targetInfo = params["targetInfo"] as? [String: Any] {
+                attachIfNeededLocked(targetInfo)
+            }
+        case "Target.targetDestroyed":
+            if let targetID = params["targetId"] as? String {
+                attachedTargets.remove(targetID)
+            }
+        default:
+            break
+        }
+    }
+
+    private func discoverTargetsLocked() {
+        sendLocked(method: "Target.getTargets", params: [:]) { [weak self] message in
+            guard let self,
+                  let result = message["result"] as? [String: Any],
+                  let targets = result["targetInfos"] as? [[String: Any]] else { return }
+            targets.forEach { self.attachIfNeededLocked($0) }
+        }
+    }
+
+    private func attachIfNeededLocked(_ targetInfo: [String: Any]) {
+        guard targetInfo["type"] as? String == "page",
+              let targetID = targetInfo["targetId"] as? String,
+              let url = targetInfo["url"] as? String,
+              isTrustedChatGPTSurface(url),
+              !attachedTargets.contains(targetID) else { return }
+
+        attachedTargets.insert(targetID)
+        sendLocked(method: "Target.attachToTarget", params: ["targetId": targetID, "flatten": true]) { [weak self] message in
+            guard let self,
+                  message["error"] == nil,
+                  let result = message["result"] as? [String: Any],
+                  let sessionID = result["sessionId"] as? String else {
+                self?.attachedTargets.remove(targetID)
+                return
+            }
+            self.injectLocked(sessionID: sessionID)
+        }
+    }
+
+    private func isTrustedChatGPTSurface(_ url: String) -> Bool {
+        guard let components = URLComponents(string: url) else { return false }
+        return components.scheme == "app" && (components.host == "-" || components.host == nil)
+    }
+
+    private func injectLocked(sessionID: String) {
+        sendLocked(
+            method: "Page.addScriptToEvaluateOnNewDocument",
+            params: ["source": DirectionScript.source],
+            sessionID: sessionID
+        )
+        sendLocked(
+            method: "Runtime.evaluate",
+            params: ["expression": DirectionScript.source, "returnByValue": true, "awaitPromise": false],
+            sessionID: sessionID
+        ) { [weak self] message in
+            if message["error"] == nil { self?.onActivation?() }
+        }
+    }
+
+    private func sendLocked(
+        method: String,
+        params: [String: Any],
+        sessionID: String? = nil,
+        completion: (([String: Any]) -> Void)? = nil
+    ) {
+        guard let writeHandle else { return }
+        let id = nextCommandID
+        nextCommandID += 1
+        var payload: [String: Any] = ["id": id, "method": method, "params": params]
+        if let sessionID { payload["sessionId"] = sessionID }
+        if let completion { pending[id] = completion }
+
+        guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        data.append(0)
+        do {
+            try writeHandle.write(contentsOf: data)
+        } catch {
+            onError?(error)
+        }
+    }
+}
