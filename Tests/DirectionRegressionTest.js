@@ -29,6 +29,7 @@ if (typeof textFor !== "function") throw new Error("Editor text test hook missin
 const cases = [
   ["ChatGPT لطفاً این کار را ادامه بده", "rtl"],
   ["GitHub یک ابزار مدیریت کد است", "rtl"],
+  ["Commit محلی با موفقیت ساخته شد و ایمیل شخصی با آدرس ناشناس GitHub جایگزین شد", "rtl"],
   ["سلام ChatGPT", "rtl"],
   ["ChatGPT can answer this question in English", "ltr"],
   ["The Persian word سلام means hello", "ltr"]
@@ -62,6 +63,12 @@ for (const selector of ["[role='dialog']", "[role='alertdialog']", "[data-testid
 }
 for (const selector of ["#prompt-textarea", ".ProseMirror", "[data-lexical-editor='true']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Composer selector missing: ${selector}`);
+}
+for (const selector of ["main", "[role='main']"]) {
+  if (!injectedSource.includes(selector)) throw new Error(`Main content selector missing: ${selector}`);
+}
+if (!injectedSource.includes("document.querySelectorAll(CONTENT_AREAS)")) {
+  throw new Error("Main conversation content is not refreshed");
 }
 
 console.log("Direction and approval regressions: OK");

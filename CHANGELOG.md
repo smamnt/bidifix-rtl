@@ -2,6 +2,12 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.3.1 — 2026-08-01
+
+- Applied direction detection to every text block in the main conversation area.
+- Fixed assistant paragraphs that begin with an English word but are rendered outside legacy conversation-turn selectors.
+- Added a regression case based on a real English-first Persian assistant response.
+
 ## 0.3.0 — 2026-08-01
 
 - Renamed the project to BidiFix RTL with independent branding.

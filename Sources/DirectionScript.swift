@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.3.0";
+  const VERSION = "0.3.1";
   if (window.__bidiFixVersion === VERSION) {
     window.__bidiFixRefresh?.();
     return "already-installed";
@@ -25,6 +25,7 @@ enum DirectionScript {
     "[data-testid*='request-user-input']"
   ].join(",");
   const EDITORS = "textarea,input[type='text'],#prompt-textarea,[contenteditable]:not([contenteditable='false']),[role='textbox'],.ProseMirror,[data-lexical-editor='true']";
+  const CONTENT_AREAS = "main,[role='main']";
   const BLOCKS = "p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,button,label,[role='button'],[role='heading'],[role='alert'],.whitespace-pre-wrap";
 
   const css = `
@@ -114,6 +115,9 @@ enum DirectionScript {
       const blocks = Array.from(root.querySelectorAll(BLOCKS));
       apply(root);
       blocks.forEach(apply);
+    });
+    document.querySelectorAll(CONTENT_AREAS).forEach(area => {
+      area.querySelectorAll(BLOCKS).forEach(apply);
     });
     document.querySelectorAll(EDITORS).forEach(applyEditor);
   }
