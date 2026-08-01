@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.3.1";
+  const VERSION = "0.3.2";
   if (window.__bidiFixVersion === VERSION) {
     window.__bidiFixRefresh?.();
     return "already-installed";
@@ -109,6 +109,34 @@ enum DirectionScript {
     }
   }
 
+  function inConversationScope(element) {
+    return Boolean(element.closest(`${CONTENT_AREAS},${ROOTS}`));
+  }
+
+  function applyMutation(record) {
+    const target = record.target instanceof Element ? record.target : record.target?.parentElement;
+    if (target) {
+      const editor = target.closest(EDITORS);
+      if (editor) applyEditor(editor);
+
+      const block = target.matches(BLOCKS) ? target : target.closest(BLOCKS);
+      if (block && inConversationScope(block)) apply(block);
+    }
+
+    record.addedNodes?.forEach(node => {
+      const element = node instanceof Element ? node : node.parentElement;
+      if (!element) return;
+
+      if (element.matches(EDITORS)) applyEditor(element);
+      element.querySelectorAll?.(EDITORS).forEach(applyEditor);
+
+      if (element.matches(BLOCKS) && inConversationScope(element)) apply(element);
+      element.querySelectorAll?.(BLOCKS).forEach(block => {
+        if (inConversationScope(block)) apply(block);
+      });
+    });
+  }
+
   function refresh() {
     ensureStyle();
     document.querySelectorAll(ROOTS).forEach(root => {
@@ -122,10 +150,13 @@ enum DirectionScript {
     document.querySelectorAll(EDITORS).forEach(applyEditor);
   }
 
-  let timer;
+  let timer = null;
   const schedule = () => {
-    clearTimeout(timer);
-    timer = setTimeout(refresh, 40);
+    if (timer !== null) return;
+    timer = setTimeout(() => {
+      timer = null;
+      refresh();
+    }, 80);
   };
 
   if (!window.__bidiFixObserver) {
@@ -134,7 +165,10 @@ enum DirectionScript {
       if (editor) applyEditor(editor);
       schedule();
     }, true);
-    window.__bidiFixObserver = new MutationObserver(schedule);
+    window.__bidiFixObserver = new MutationObserver(records => {
+      records.forEach(applyMutation);
+      schedule();
+    });
     window.__bidiFixObserver.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
   }
 

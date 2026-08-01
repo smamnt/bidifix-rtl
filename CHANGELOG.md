@@ -2,6 +2,11 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.3.2 — 2026-08-01
+
+- Apply direction changes immediately while assistant responses are streaming.
+- Replace the trailing debounce that delayed RTL until generation stopped with incremental mutation handling and a bounded periodic refresh.
+
 ## 0.3.1 — 2026-08-01
 
 - Applied direction detection to every text block in the main conversation area.

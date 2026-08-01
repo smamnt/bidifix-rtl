@@ -70,5 +70,11 @@ for (const selector of ["main", "[role='main']"]) {
 if (!injectedSource.includes("document.querySelectorAll(CONTENT_AREAS)")) {
   throw new Error("Main conversation content is not refreshed");
 }
+if (!injectedSource.includes("records.forEach(applyMutation)")) {
+  throw new Error("Streaming mutations are not processed immediately");
+}
+if (injectedSource.includes("clearTimeout(timer)")) {
+  throw new Error("Streaming direction updates were changed back to trailing debounce");
+}
 
 console.log("Direction and approval regressions: OK");
