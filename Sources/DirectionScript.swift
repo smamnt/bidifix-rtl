@@ -3,12 +3,15 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.3.3";
+  const VERSION = "0.3.4";
   if (window.__bidiFixVersion === VERSION) {
-    window.__bidiFixRefresh?.();
+    if (typeof window.__bidiFixRefreshBurst === "function") window.__bidiFixRefreshBurst();
+    else window.__bidiFixRefresh?.();
     return "already-installed";
   }
   window.__bidiFixVersion = VERSION;
+  window.__bidiFixObserver?.disconnect?.();
+  window.__bidiFixEventController?.abort?.();
 
   const STYLE_ID = "bidifix-local-style";
   const ATTR = "data-bidifix-direction";
@@ -167,6 +170,16 @@ enum DirectionScript {
     document.querySelectorAll(EDITORS).forEach(applyEditor);
   }
 
+  let burstGeneration = 0;
+  function refreshBurst() {
+    const generation = ++burstGeneration;
+    [0, 60, 180, 450, 900, 1600, 3000, 5000].forEach(delay => {
+      setTimeout(() => {
+        if (generation === burstGeneration) refresh();
+      }, delay);
+    });
+  }
+
   let timer = null;
   const schedule = () => {
     if (timer !== null) return;
@@ -176,23 +189,33 @@ enum DirectionScript {
     }, 80);
   };
 
-  if (!window.__bidiFixObserver) {
-    document.addEventListener("input", event => {
-      const editor = event.target instanceof Element ? event.target.closest(EDITORS) : null;
-      if (editor) applyEditor(editor);
-      schedule();
-    }, true);
-    window.__bidiFixObserver = new MutationObserver(records => {
-      records.forEach(applyMutation);
-      schedule();
-    });
-    window.__bidiFixObserver.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
-  }
+  const eventController = new AbortController();
+  const eventOptions = { capture: true, signal: eventController.signal };
+  window.__bidiFixEventController = eventController;
+
+  document.addEventListener("input", event => {
+    const editor = event.target instanceof Element ? event.target.closest(EDITORS) : null;
+    if (editor) applyEditor(editor);
+    schedule();
+  }, eventOptions);
+  document.addEventListener("click", refreshBurst, eventOptions);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshBurst();
+  }, { signal: eventController.signal });
+  window.addEventListener("focus", refreshBurst, { signal: eventController.signal });
+  window.addEventListener("popstate", refreshBurst, { signal: eventController.signal });
+
+  window.__bidiFixObserver = new MutationObserver(records => {
+    records.forEach(applyMutation);
+    schedule();
+  });
+  window.__bidiFixObserver.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
 
   window.__bidiFixRefresh = refresh;
+  window.__bidiFixRefreshBurst = refreshBurst;
   window.__bidiFixDirectionForTest = directionFor;
   window.__bidiFixTextForTest = textFor;
-  refresh();
+  refreshBurst();
   return "installed";
 })();
 """#

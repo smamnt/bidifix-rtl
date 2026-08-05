@@ -9,7 +9,8 @@ class FakeElement {}
 global.Element = FakeElement;
 global.HTMLElement = FakeElement;
 global.MutationObserver = class { observe() {} };
-global.window = {};
+global.window = { addEventListener() {} };
+global.setTimeout = callback => { callback(); return 1; };
 const capturedStyle = { textContent: "" };
 global.document = {
   head: { appendChild() {} },
@@ -23,8 +24,10 @@ global.document = {
 new Function(injectedSource)();
 const directionFor = window.__bidiFixDirectionForTest;
 const textFor = window.__bidiFixTextForTest;
+const refreshBurst = window.__bidiFixRefreshBurst;
 if (typeof directionFor !== "function") throw new Error("Direction test hook missing");
 if (typeof textFor !== "function") throw new Error("Editor text test hook missing");
+if (typeof refreshBurst !== "function") throw new Error("Startup refresh burst hook missing");
 
 const cases = [
   ["ChatGPT لطفاً این کار را ادامه بده", "rtl"],
@@ -83,6 +86,9 @@ if (!injectedSource.includes("records.forEach(applyMutation)")) {
 }
 if (injectedSource.includes("clearTimeout(timer)")) {
   throw new Error("Streaming direction updates were changed back to trailing debounce");
+}
+for (const trigger of ["refreshBurst();", 'addEventListener("click", refreshBurst', 'addEventListener("focus", refreshBurst', 'addEventListener("popstate", refreshBurst']) {
+  if (!injectedSource.includes(trigger)) throw new Error(`Automatic refresh trigger missing: ${trigger}`);
 }
 
 console.log("Direction and approval regressions: OK");

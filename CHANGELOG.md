@@ -2,6 +2,12 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.3.4 — 2026-08-05
+
+- Apply RTL automatically after application hydration without requiring the user to type first.
+- Add a bounded startup refresh sequence and refresh triggers for chat navigation, window focus, and visibility changes.
+- Safely replace observers and event listeners when a newer BidiFix script is installed in an existing renderer.
+
 ## 0.3.3 — 2026-08-05
 
 - Apply RTL/LTR direction to rendered Markdown files in document, artifact, and file-preview panels.
