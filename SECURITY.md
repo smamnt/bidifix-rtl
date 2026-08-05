@@ -6,6 +6,8 @@ BidiFix never enables a remote-debugging TCP port. It launches the installed Cha
 
 The app has no sandbox exceptions, accessibility permission, automation permission, network client entitlement, telemetry, update service, or credential storage.
 
+Optional launch-at-login support uses Apple's `SMAppService.mainApp` API and requires an explicit first-run choice. It does not install a privileged daemon or write a custom LaunchAgent.
+
 Only the trusted primary renderer using ChatGPT's internal `app://-` scheme is attached. Built-in browser tabs, external web pages, DevTools pages, and other renderer targets are rejected before script injection.
 
 ## Reporting

@@ -13,6 +13,7 @@ Free and open-source Persian RTL support for the ChatGPT desktop app on macOS.
 - Handles approval and permission cards.
 - Keeps code, keyboard input, and technical blocks LTR.
 - Limits all visual changes to the ChatGPT desktop app.
+- Can start quietly at macOS login and activate automatically when the user opens ChatGPT.
 
 ## Privacy and security
 
@@ -38,6 +39,7 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for details.
 3. Quit ChatGPT completely.
 4. Open BidiFix RTL. On an unnotarized test build, use **Right click → Open**.
 5. Approve the one-time safe restart of ChatGPT.
+6. On first launch, optionally enable **Launch at Login**. BidiFix will wait in the background and will not open ChatGPT by itself.
 
 BidiFix RTL is a menu-bar utility and does not open a main window.
 
@@ -54,7 +56,7 @@ Local builds use an ad-hoc signature and are intended for testing. A public bina
 
 BidiFix RTL مشکل به‌هم‌ریختگی متن‌های ترکیبی فارسی و انگلیسی را فقط داخل برنامهٔ دسکتاپ ChatGPT در macOS اصلاح می‌کند. ورودی کاربر، پاسخ‌ها و کارت‌های درخواست اجازه به‌صورت بلوکی جهت‌دهی می‌شوند و کدها چپ‌به‌راست باقی می‌مانند.
 
-این ابزار رایگان، متن‌باز و کاملاً محلی است؛ محتوای گفتگو را جمع‌آوری، ذخیره یا ارسال نمی‌کند و هیچ تغییری در فایل‌های برنامهٔ ChatGPT یا تنظیمات عمومی macOS ایجاد نمی‌کند.
+این ابزار رایگان، متن‌باز و کاملاً محلی است؛ محتوای گفتگو را جمع‌آوری، ذخیره یا ارسال نمی‌کند و هیچ تغییری در فایل‌های برنامهٔ ChatGPT ایجاد نمی‌کند. اجرای خودکار فقط با اجازهٔ یک‌بارهٔ کاربر از طریق Login Items رسمی macOS فعال می‌شود و هر زمان از منوی BidiFix یا تنظیمات سیستم قابل خاموش‌کردن است.
 
 ## Contributing
 

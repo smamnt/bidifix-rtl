@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let chatGPTBundleID = "com.openai.codex"
@@ -7,15 +8,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var chatGPTExecutableURL = chatGPTAppURL.appendingPathComponent("Contents/MacOS/ChatGPT")
     private var statusItem: NSStatusItem!
     private var statusMenuItem: NSMenuItem!
+    private var loginItemMenuItem: NSMenuItem!
     private var controller: CDPPipeController?
     private var active = false
+    private var relaunchInProgress = false
+    private let firstRunPromptKey = "BidiFixDidAskAboutLaunchAtLogin"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenu()
+        monitorChatGPTLaunches()
+        offerLaunchAtLoginOnce()
         startSafely()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         controller?.close()
     }
 
@@ -38,6 +45,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         restart.target = self
         menu.addItem(restart)
 
+        loginItemMenuItem = NSMenuItem(title: "اجرای خودکار هنگام ورود", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        loginItemMenuItem.target = self
+        menu.addItem(loginItemMenuItem)
+        updateLoginItemMenu()
+
         menu.addItem(.separator())
         let privacy = NSMenuItem(title: "حریم خصوصی: بدون شبکه و بدون ذخیرهٔ متن", action: nil, keyEquivalent: "")
         privacy.isEnabled = false
@@ -49,11 +61,82 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.menu = menu
     }
 
-    private func setStatus(_ status: String, isActive: Bool = false) {
+    private func setStatus(_ status: String, isActive: Bool? = nil) {
         DispatchQueue.main.async {
-            self.active = isActive || self.active
+            if let isActive { self.active = isActive }
             self.statusMenuItem.title = status
             self.statusItem.button?.title = self.active ? "Bidi ✓" : "Bidi"
+        }
+    }
+
+    private func monitorChatGPTLaunches() {
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(workspaceDidLaunchApplication),
+            name: NSWorkspace.didLaunchApplicationNotification,
+            object: nil
+        )
+    }
+
+    private func offerLaunchAtLoginOnce() {
+        guard !UserDefaults.standard.bool(forKey: firstRunPromptKey) else { return }
+        UserDefaults.standard.set(true, forKey: firstRunPromptKey)
+
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = "BidiFix خودکار همراه ChatGPT فعال شود؟"
+        alert.informativeText = "با اجازهٔ شما BidiFix هنگام ورود به macOS در پس‌زمینه آماده می‌ماند. ChatGPT خودکار باز نمی‌شود؛ فقط وقتی خودتان آن را باز کنید، اصلاح فارسی فعال خواهد شد."
+        alert.addButton(withTitle: "فعال‌کردن")
+        alert.addButton(withTitle: "بعداً")
+        if alert.runModal() == .alertFirstButtonReturn {
+            setLaunchAtLogin(enabled: true)
+        }
+    }
+
+    private func updateLoginItemMenu() {
+        guard loginItemMenuItem != nil else { return }
+        switch SMAppService.mainApp.status {
+        case .enabled:
+            loginItemMenuItem.state = .on
+            loginItemMenuItem.title = "اجرای خودکار هنگام ورود"
+        case .requiresApproval:
+            loginItemMenuItem.state = .mixed
+            loginItemMenuItem.title = "تأیید اجرای خودکار در Settings…"
+        default:
+            loginItemMenuItem.state = .off
+            loginItemMenuItem.title = "اجرای خودکار هنگام ورود"
+        }
+    }
+
+    private func setLaunchAtLogin(enabled: Bool) {
+        do {
+            if enabled {
+                if SMAppService.mainApp.status == .notRegistered {
+                    try SMAppService.mainApp.register()
+                }
+            } else if SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval {
+                try SMAppService.mainApp.unregister()
+            }
+            updateLoginItemMenu()
+            if enabled && SMAppService.mainApp.status == .requiresApproval {
+                showLoginApprovalAlert()
+            }
+        } catch {
+            updateLoginItemMenu()
+            showError("تنظیم اجرای خودکار ناموفق بود", error.localizedDescription)
+        }
+    }
+
+    private func showLoginApprovalAlert() {
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = "تأیید در تنظیمات macOS لازم است"
+        alert.informativeText = "در بخش Login Items، اجرای BidiFix RTL را مجاز کنید."
+        alert.addButton(withTitle: "بازکردن تنظیمات")
+        alert.addButton(withTitle: "بعداً")
+        if alert.runModal() == .alertFirstButtonReturn {
+            SMAppService.openSystemSettingsLoginItems()
         }
     }
 
@@ -65,7 +148,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: chatGPTBundleID)
         if running.isEmpty {
-            launchWithPrivatePipe()
+            setStatus("منتظر اجرای ChatGPT…", isActive: false)
+            return
+        }
+
+        if SMAppService.mainApp.status == .enabled {
+            terminateThenLaunch(running)
             return
         }
 
@@ -84,6 +172,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func terminateThenLaunch(_ applications: [NSRunningApplication]) {
+        guard !relaunchInProgress else { return }
+        relaunchInProgress = true
         setStatus("در حال بستن ChatGPT…")
         applications.forEach { $0.terminate() }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -102,15 +192,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let newController = CDPPipeController()
         newController.onActivation = { [weak self] in self?.setStatus("اصلاح امن فعال است", isActive: true) }
         newController.onError = { [weak self] error in
-            self?.setStatus("ارتباط خصوصی قطع شد")
+            DispatchQueue.main.async {
+                self?.controller = nil
+                self?.setStatus("منتظر اجرای دوبارهٔ ChatGPT…", isActive: false)
+            }
             NSLog("BidiFix pipe error: \(error.localizedDescription)")
         }
         controller = newController
 
         do {
             try newController.launch(executablePath: chatGPTExecutableURL.path)
+            relaunchInProgress = false
             setStatus("در انتظار رابط ChatGPT…")
         } catch {
+            relaunchInProgress = false
+            controller = nil
             showError("اجرای امن ناموفق بود", error.localizedDescription)
         }
     }
@@ -127,6 +223,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func refreshPage() { controller?.refresh() }
+    @objc private func toggleLaunchAtLogin() {
+        if SMAppService.mainApp.status == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+            return
+        }
+        setLaunchAtLogin(enabled: SMAppService.mainApp.status != .enabled)
+    }
+    @objc private func workspaceDidLaunchApplication(_ notification: Notification) {
+        guard let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              application.bundleIdentifier == chatGPTBundleID,
+              controller == nil,
+              !relaunchInProgress else { return }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak application] in
+            guard let self, let application, !application.isTerminated,
+                  self.controller == nil, !self.relaunchInProgress else { return }
+            self.terminateThenLaunch([application])
+        }
+    }
     @objc private func restartChatGPT() {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: chatGPTBundleID)
         running.isEmpty ? launchWithPrivatePipe() : terminateThenLaunch(running)

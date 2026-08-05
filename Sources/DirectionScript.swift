@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.3.4";
+  const VERSION = "0.4.0";
   if (window.__bidiFixVersion === VERSION) {
     if (typeof window.__bidiFixRefreshBurst === "function") window.__bidiFixRefreshBurst();
     else window.__bidiFixRefresh?.();

@@ -32,3 +32,4 @@ swiftc -parse-as-library -O -target "$TEST_ARCH-apple-macos14.0" \
 node -e 'const fs=require("fs"); const text=fs.readFileSync(process.argv[1],"utf8"); const match=text.match(/#\"\"\"\n([\s\S]*?)\n\"\"\"#/); if(!match) throw new Error("script not found"); new Function(match[1]); console.log("Injected JavaScript syntax: OK");' "$PROJECT_DIR/Sources/DirectionScript.swift"
 
 node "$PROJECT_DIR/Tests/DirectionRegressionTest.js" "$PROJECT_DIR/Sources/DirectionScript.swift"
+node "$PROJECT_DIR/Tests/AutoLaunchRegressionTest.js" "$PROJECT_DIR/Sources/AppDelegate.swift" "$PROJECT_DIR/build-release.sh"

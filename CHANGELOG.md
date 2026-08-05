@@ -2,6 +2,13 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.4.0 — 2026-08-05
+
+- Add an optional, user-approved macOS Login Item using `SMAppService.mainApp`.
+- Wait quietly after login instead of opening ChatGPT automatically.
+- Detect a user-launched ChatGPT instance and activate BidiFix through the existing private-pipe workflow.
+- Add a menu toggle and System Settings approval path for automatic startup.
+
 ## 0.3.4 — 2026-08-05
 
 - Apply RTL automatically after application hydration without requiring the user to type first.

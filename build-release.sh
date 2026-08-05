@@ -28,6 +28,7 @@ for ARCH in arm64 x86_64; do
     -import-objc-header "$PROJECT_DIR/Native/PipeLauncher.h" \
     -framework AppKit \
     -framework Foundation \
+    -framework ServiceManagement \
     "$PROJECT_DIR/Sources/DirectionScript.swift" \
     "$PROJECT_DIR/Sources/CDPPipeController.swift" \
     "$PROJECT_DIR/Sources/AppDelegate.swift" \
