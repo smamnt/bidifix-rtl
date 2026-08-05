@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.3.2";
+  const VERSION = "0.3.3";
   if (window.__bidiFixVersion === VERSION) {
     window.__bidiFixRefresh?.();
     return "already-installed";
@@ -26,7 +26,20 @@ enum DirectionScript {
   ].join(",");
   const EDITORS = "textarea,input[type='text'],#prompt-textarea,[contenteditable]:not([contenteditable='false']),[role='textbox'],.ProseMirror,[data-lexical-editor='true']";
   const CONTENT_AREAS = "main,[role='main']";
+  const DOCUMENT_AREAS = [
+    "article",
+    "[role='document']",
+    "[data-testid*='artifact']",
+    "[data-testid*='file-preview']",
+    "[data-testid*='markdown-preview']",
+    "[class*='artifact']",
+    "[class*='file-preview']",
+    "[class*='markdown-preview']",
+    "[class*='markdown']",
+    "[class*='prose']"
+  ].join(",");
   const BLOCKS = "p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,button,label,[role='button'],[role='heading'],[role='alert'],.whitespace-pre-wrap";
+  const DOCUMENT_BLOCKS = "p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,.whitespace-pre-wrap";
 
   const css = `
     [${ATTR}="rtl"] { direction: rtl !important; text-align: right !important; unicode-bidi: isolate !important; }
@@ -109,8 +122,8 @@ enum DirectionScript {
     }
   }
 
-  function inConversationScope(element) {
-    return Boolean(element.closest(`${CONTENT_AREAS},${ROOTS}`));
+  function inDirectionScope(element) {
+    return Boolean(element.closest(`${CONTENT_AREAS},${DOCUMENT_AREAS},${ROOTS}`));
   }
 
   function applyMutation(record) {
@@ -120,7 +133,7 @@ enum DirectionScript {
       if (editor) applyEditor(editor);
 
       const block = target.matches(BLOCKS) ? target : target.closest(BLOCKS);
-      if (block && inConversationScope(block)) apply(block);
+      if (block && inDirectionScope(block)) apply(block);
     }
 
     record.addedNodes?.forEach(node => {
@@ -130,9 +143,9 @@ enum DirectionScript {
       if (element.matches(EDITORS)) applyEditor(element);
       element.querySelectorAll?.(EDITORS).forEach(applyEditor);
 
-      if (element.matches(BLOCKS) && inConversationScope(element)) apply(element);
+      if (element.matches(BLOCKS) && inDirectionScope(element)) apply(element);
       element.querySelectorAll?.(BLOCKS).forEach(block => {
-        if (inConversationScope(block)) apply(block);
+        if (inDirectionScope(block)) apply(block);
       });
     });
   }
@@ -146,6 +159,10 @@ enum DirectionScript {
     });
     document.querySelectorAll(CONTENT_AREAS).forEach(area => {
       area.querySelectorAll(BLOCKS).forEach(apply);
+    });
+    document.querySelectorAll(DOCUMENT_AREAS).forEach(area => {
+      if (area.matches(DOCUMENT_BLOCKS)) apply(area);
+      area.querySelectorAll(DOCUMENT_BLOCKS).forEach(apply);
     });
     document.querySelectorAll(EDITORS).forEach(applyEditor);
   }

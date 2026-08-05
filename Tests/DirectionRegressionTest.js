@@ -30,6 +30,8 @@ const cases = [
   ["ChatGPT لطفاً این کار را ادامه بده", "rtl"],
   ["GitHub یک ابزار مدیریت کد است", "rtl"],
   ["Commit محلی با موفقیت ساخته شد و ایمیل شخصی با آدرس ناشناس GitHub جایگزین شد", "rtl"],
+  ["Brand Brief هویت بصری HAST", "rtl"],
+  ["HAST جایگاه", "rtl"],
   ["سلام ChatGPT", "rtl"],
   ["ChatGPT can answer this question in English", "ltr"],
   ["The Persian word سلام means hello", "ltr"]
@@ -69,6 +71,12 @@ for (const selector of ["main", "[role='main']"]) {
 }
 if (!injectedSource.includes("document.querySelectorAll(CONTENT_AREAS)")) {
   throw new Error("Main conversation content is not refreshed");
+}
+for (const selector of ["article", "[role='document']", "[data-testid*='artifact']", "[data-testid*='file-preview']", "[class*='markdown']"]) {
+  if (!injectedSource.includes(selector)) throw new Error(`Document viewer selector missing: ${selector}`);
+}
+if (!injectedSource.includes("document.querySelectorAll(DOCUMENT_AREAS)")) {
+  throw new Error("Document and artifact viewers are not refreshed");
 }
 if (!injectedSource.includes("records.forEach(applyMutation)")) {
   throw new Error("Streaming mutations are not processed immediately");

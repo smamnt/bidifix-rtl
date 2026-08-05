@@ -2,6 +2,12 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.3.3 — 2026-08-05
+
+- Apply RTL/LTR direction to rendered Markdown files in document, artifact, and file-preview panels.
+- Cover headings, paragraphs, lists, blockquotes, captions, and table cells without changing the file tree or toolbar layout.
+- Keep source-code views and technical blocks LTR.
+
 ## 0.3.2 — 2026-08-01
 
 - Apply direction changes immediately while assistant responses are streaming.
