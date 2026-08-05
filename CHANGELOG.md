@@ -2,6 +2,12 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.4.1 — 2026-08-05
+
+- Add an independent BidiFix RTL app icon combining an astronaut visor with left-pointing RTL flow lines.
+- Package the icon in the macOS application bundle and display it in Finder, Launchpad, and system prompts.
+- Add a regression check so release builds cannot silently omit the icon.
+
 ## 0.4.0 — 2026-08-05
 
 - Add an optional, user-approved macOS Login Item using `SMAppService.mainApp`.

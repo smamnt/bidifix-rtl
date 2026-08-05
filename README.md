@@ -2,6 +2,8 @@
 
 Free and open-source Persian RTL support for the ChatGPT desktop app on macOS.
 
+<img src="Assets/bidifix-rtl-app-icon-1024.png" alt="BidiFix RTL app icon" width="160">
+
 ![BidiFix RTL — an astronaut holding a bidirectional text panel](Assets/bidifix-rtl-social.png)
 
 **فارسی:** توضیحات کامل فارسی در ادامه آمده است.

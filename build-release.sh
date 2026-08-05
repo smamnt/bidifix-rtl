@@ -39,6 +39,7 @@ done
 
 lipo -create "$WORK_DIR/BidiFix-arm64" "$WORK_DIR/BidiFix-x86_64" -output "$MACOS_DIR/BidiFix"
 cp "$PROJECT_DIR/Info.plist" "$CONTENTS_DIR/Info.plist"
+cp "$PROJECT_DIR/Assets/AppIcon.icns" "$CONTENTS_DIR/Resources/AppIcon.icns"
 chmod +x "$MACOS_DIR/BidiFix"
 
 if [[ "$SIGNING_IDENTITY" == "-" ]]; then

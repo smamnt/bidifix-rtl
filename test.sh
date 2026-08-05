@@ -33,3 +33,4 @@ node -e 'const fs=require("fs"); const text=fs.readFileSync(process.argv[1],"utf
 
 node "$PROJECT_DIR/Tests/DirectionRegressionTest.js" "$PROJECT_DIR/Sources/DirectionScript.swift"
 node "$PROJECT_DIR/Tests/AutoLaunchRegressionTest.js" "$PROJECT_DIR/Sources/AppDelegate.swift" "$PROJECT_DIR/build-release.sh"
+node "$PROJECT_DIR/Tests/AppIconRegressionTest.js" "$PROJECT_DIR/Info.plist" "$PROJECT_DIR/build-release.sh" "$PROJECT_DIR/Assets/AppIcon.icns" "$PROJECT_DIR/Assets/bidifix-rtl-app-icon-1024.png"
