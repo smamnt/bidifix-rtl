@@ -8,8 +8,11 @@ const build = fs.readFileSync(buildPath, "utf8");
 const font = fs.readFileSync(fontPath);
 const license = fs.readFileSync(licensePath, "utf8");
 
-for (const pattern of ["__bidiFixSetFont", "BidiFix Vazirmatn", "data-bidifix-font", "fontConfigurationSource"]) {
+for (const pattern of ["__bidiFixSetFont", "BidiFix Vazirmatn", "data-bidifix-font", "fontConfigurationSource", "new FontFace", "decodeFontData", "document.fonts.add"]) {
   if (!direction.includes(pattern)) throw new Error(`Font injection contract missing: ${pattern}`);
+}
+if (direction.includes('src: url("${dataURL}")')) {
+  throw new Error("Bundled font regressed to CSP-sensitive URL loading");
 }
 for (const pattern of ["BidiFixUseVazirmatn", "toggleVazirmatn", "استفاده از فونت وزیرمتن", "register(defaults:"]) {
   if (!appDelegate.includes(pattern)) throw new Error(`Font preference contract missing: ${pattern}`);

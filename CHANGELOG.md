@@ -2,6 +2,12 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.1 — 2026-08-07
+
+- Load the bundled Vazirmatn file through the CSS Font Loading API as binary data.
+- Avoid the ChatGPT renderer's font URL policy while keeping the font fully local and scoped to ChatGPT.
+- Prevent a delayed font load from overriding a newer off/on menu choice.
+
 ## 0.5.0 — 2026-08-07
 
 - Reapply direction immediately after React render and hydration phases without requiring a click or focus change.

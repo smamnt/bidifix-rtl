@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.0";
+  const VERSION = "0.5.1";
   if (window.__bidiFixVersion === VERSION) {
     if (typeof window.__bidiFixRefreshBurst === "function") window.__bidiFixRefreshBurst();
     else window.__bidiFixRefresh?.();
@@ -71,34 +71,70 @@ enum DirectionScript {
     if (style.textContent !== css) style.textContent = css;
   }
 
-  function setFont(enabled, fontDataURL) {
-    if (fontDataURL) window.__bidiFixVazirmatnDataURL = fontDataURL;
-    const dataURL = window.__bidiFixVazirmatnDataURL || "";
+  function ensureFontStyle() {
+    const fontCSS = `
+      html[${FONT_ATTR}="vazirmatn"] body,
+      html[${FONT_ATTR}="vazirmatn"] body * {
+        font-family: "BidiFix Vazirmatn", -apple-system, BlinkMacSystemFont, sans-serif !important;
+      }
+    `;
     let style = document.getElementById(FONT_STYLE_ID);
     if (!style) {
       style = document.createElement("style");
       style.id = FONT_STYLE_ID;
       (document.head || document.documentElement).appendChild(style);
     }
-    const fontCSS = dataURL ? `
-      @font-face {
-        font-family: "BidiFix Vazirmatn";
-        src: url("${dataURL}") format("woff2");
-        font-style: normal;
-        font-weight: 100 900;
-        font-display: swap;
-      }
-      html[${FONT_ATTR}="vazirmatn"] body,
-      html[${FONT_ATTR}="vazirmatn"] body * {
-        font-family: "BidiFix Vazirmatn", -apple-system, BlinkMacSystemFont, sans-serif !important;
-      }
-    ` : "";
     if (style.textContent !== fontCSS) style.textContent = fontCSS;
+  }
 
-    if (enabled && dataURL) document.documentElement.setAttribute(FONT_ATTR, "vazirmatn");
-    else document.documentElement.removeAttribute(FONT_ATTR);
-    window.__bidiFixVazirmatnEnabled = Boolean(enabled && dataURL);
-    document.fonts?.ready?.then?.(() => window.__bidiFixRefreshBurst?.());
+  function decodeFontData(fontDataURL) {
+    const comma = fontDataURL.indexOf(",");
+    if (comma < 0) throw new Error("Invalid bundled font data");
+    const binary = window.atob(fontDataURL.slice(comma + 1));
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return bytes.buffer;
+  }
+
+  async function loadBundledFont(fontDataURL) {
+    if (window.__bidiFixVazirmatnFace?.status === "loaded") return window.__bidiFixVazirmatnFace;
+    const face = new FontFace(
+      "BidiFix Vazirmatn",
+      decodeFontData(fontDataURL),
+      { style: "normal", weight: "100 900" }
+    );
+    const loadedFace = await face.load();
+    document.fonts.add(loadedFace);
+    window.__bidiFixVazirmatnFace = loadedFace;
+    return loadedFace;
+  }
+
+  function setFont(enabled, fontDataURL) {
+    if (fontDataURL) window.__bidiFixVazirmatnDataURL = fontDataURL;
+    const dataURL = window.__bidiFixVazirmatnDataURL || "";
+    const request = (window.__bidiFixFontRequest || 0) + 1;
+    window.__bidiFixFontRequest = request;
+    window.__bidiFixVazirmatnDesired = Boolean(enabled && dataURL);
+    ensureFontStyle();
+
+    if (!window.__bidiFixVazirmatnDesired) {
+      document.documentElement.removeAttribute(FONT_ATTR);
+      window.__bidiFixVazirmatnEnabled = false;
+      return;
+    }
+
+    loadBundledFont(dataURL).then(() => {
+      if (window.__bidiFixFontRequest !== request || !window.__bidiFixVazirmatnDesired) return;
+      document.documentElement.setAttribute(FONT_ATTR, "vazirmatn");
+      window.__bidiFixVazirmatnEnabled = true;
+      window.__bidiFixFontError = null;
+      window.__bidiFixRefreshBurst?.();
+    }).catch(error => {
+      if (window.__bidiFixFontRequest !== request) return;
+      document.documentElement.removeAttribute(FONT_ATTR);
+      window.__bidiFixVazirmatnEnabled = false;
+      window.__bidiFixFontError = String(error);
+    });
   }
 
   const rtlPattern = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/g;
