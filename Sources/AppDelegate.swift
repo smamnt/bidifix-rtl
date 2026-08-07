@@ -9,12 +9,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var statusMenuItem: NSMenuItem!
     private var loginItemMenuItem: NSMenuItem!
+    private var vazirmatnMenuItem: NSMenuItem!
     private var controller: CDPPipeController?
     private var active = false
     private var relaunchInProgress = false
     private let firstRunPromptKey = "BidiFixDidAskAboutLaunchAtLogin"
+    private let vazirmatnEnabledKey = "BidiFixUseVazirmatn"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.register(defaults: [vazirmatnEnabledKey: true])
         setupMenu()
         monitorChatGPTLaunches()
         offerLaunchAtLoginOnce()
@@ -44,6 +47,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let restart = NSMenuItem(title: "راه‌اندازی دوبارهٔ امن", action: #selector(restartChatGPT), keyEquivalent: "")
         restart.target = self
         menu.addItem(restart)
+
+        vazirmatnMenuItem = NSMenuItem(title: "استفاده از فونت وزیرمتن", action: #selector(toggleVazirmatn), keyEquivalent: "")
+        vazirmatnMenuItem.target = self
+        menu.addItem(vazirmatnMenuItem)
+        updateVazirmatnMenu()
 
         loginItemMenuItem = NSMenuItem(title: "اجرای خودکار هنگام ورود", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
         loginItemMenuItem.target = self
@@ -107,6 +115,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             loginItemMenuItem.state = .off
             loginItemMenuItem.title = "اجرای خودکار هنگام ورود"
         }
+    }
+
+    private var isVazirmatnEnabled: Bool {
+        UserDefaults.standard.bool(forKey: vazirmatnEnabledKey)
+    }
+
+    private func updateVazirmatnMenu() {
+        guard vazirmatnMenuItem != nil else { return }
+        vazirmatnMenuItem.state = isVazirmatnEnabled ? .on : .off
+    }
+
+    private func loadVazirmatnData() -> Data? {
+        guard let url = Bundle.main.url(forResource: "Vazirmatn-Variable", withExtension: "woff2") else {
+            NSLog("BidiFix could not find bundled Vazirmatn font")
+            return nil
+        }
+        return try? Data(contentsOf: url)
     }
 
     private func setLaunchAtLogin(enabled: Bool) {
@@ -189,7 +214,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func launchWithPrivatePipe() {
         controller?.close()
-        let newController = CDPPipeController()
+        let newController = CDPPipeController(
+            vazirmatnEnabled: isVazirmatnEnabled,
+            fontData: loadVazirmatnData()
+        )
         newController.onActivation = { [weak self] in self?.setStatus("اصلاح امن فعال است", isActive: true) }
         newController.onError = { [weak self] error in
             DispatchQueue.main.async {
@@ -223,6 +251,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func refreshPage() { controller?.refresh() }
+    @objc private func toggleVazirmatn() {
+        let enabled = !isVazirmatnEnabled
+        UserDefaults.standard.set(enabled, forKey: vazirmatnEnabledKey)
+        updateVazirmatnMenu()
+        controller?.setVazirmatnEnabled(enabled)
+    }
     @objc private func toggleLaunchAtLogin() {
         if SMAppService.mainApp.status == .requiresApproval {
             SMAppService.openSystemSettingsLoginItems()

@@ -25,7 +25,15 @@ final class CDPPipeController {
     private var nextCommandID = 1
     private var pending: [Int: ([String: Any]) -> Void] = [:]
     private var attachedTargets = Set<String>()
+    private var sessionsByTargetID: [String: String] = [:]
     private var childPID: pid_t = 0
+    private var vazirmatnEnabled: Bool
+    private let fontDataURL: String?
+
+    init(vazirmatnEnabled: Bool = false, fontData: Data? = nil) {
+        self.vazirmatnEnabled = vazirmatnEnabled
+        self.fontDataURL = fontData.map { "data:font/woff2;base64,\($0.base64EncodedString())" }
+    }
 
     func launch(executablePath: String) throws {
         var pid: pid_t = 0
@@ -47,7 +55,28 @@ final class CDPPipeController {
     }
 
     func refresh() {
-        queue.async { [weak self] in self?.discoverTargetsLocked() }
+        queue.async { [weak self] in
+            self?.discoverTargetsLocked()
+            self?.refreshAttachedTargetsLocked()
+        }
+    }
+
+    func setVazirmatnEnabled(_ enabled: Bool) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.vazirmatnEnabled = enabled
+            let expression = DirectionScript.fontConfigurationSource(
+                enabled: enabled,
+                fontDataURL: self.fontDataURL
+            )
+            self.sessionsByTargetID.values.forEach { sessionID in
+                self.sendLocked(
+                    method: "Runtime.evaluate",
+                    params: ["expression": expression, "returnByValue": true, "awaitPromise": false],
+                    sessionID: sessionID
+                )
+            }
+        }
     }
 
     func close() {
@@ -59,6 +88,7 @@ final class CDPPipeController {
             writeHandle = nil
             pending.removeAll()
             attachedTargets.removeAll()
+            sessionsByTargetID.removeAll()
         }
     }
 
@@ -107,6 +137,7 @@ final class CDPPipeController {
         case "Target.targetDestroyed":
             if let targetID = params["targetId"] as? String {
                 attachedTargets.remove(targetID)
+                sessionsByTargetID.removeValue(forKey: targetID)
             }
         default:
             break
@@ -138,6 +169,7 @@ final class CDPPipeController {
                 self?.attachedTargets.remove(targetID)
                 return
             }
+            self.sessionsByTargetID[targetID] = sessionID
             self.injectLocked(sessionID: sessionID)
         }
     }
@@ -148,17 +180,32 @@ final class CDPPipeController {
     }
 
     private func injectLocked(sessionID: String) {
+        let source = DirectionScript.source + "\n" + DirectionScript.fontConfigurationSource(
+            enabled: vazirmatnEnabled,
+            fontDataURL: fontDataURL
+        )
         sendLocked(
             method: "Page.addScriptToEvaluateOnNewDocument",
-            params: ["source": DirectionScript.source],
+            params: ["source": source],
             sessionID: sessionID
         )
         sendLocked(
             method: "Runtime.evaluate",
-            params: ["expression": DirectionScript.source, "returnByValue": true, "awaitPromise": false],
+            params: ["expression": source, "returnByValue": true, "awaitPromise": false],
             sessionID: sessionID
         ) { [weak self] message in
             if message["error"] == nil { self?.onActivation?() }
+        }
+    }
+
+    private func refreshAttachedTargetsLocked() {
+        let expression = "window.__bidiFixRefreshBurst?.();"
+        sessionsByTargetID.values.forEach { sessionID in
+            sendLocked(
+                method: "Runtime.evaluate",
+                params: ["expression": expression, "returnByValue": true, "awaitPromise": false],
+                sessionID: sessionID
+            )
         }
     }
 

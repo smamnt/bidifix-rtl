@@ -2,6 +2,14 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.0 — 2026-08-07
+
+- Reapply direction immediately after React render and hydration phases without requiring a click or focus change.
+- Observe relevant layout-state changes and add a bounded post-render refresh plus a low-frequency safety refresh.
+- Make the menu's manual refresh act on already attached ChatGPT renderer sessions.
+- Bundle the Vazirmatn variable font locally under the SIL Open Font License.
+- Enable Vazirmatn by default and add a persistent menu toggle for returning to ChatGPT's default font.
+
 ## 0.4.1 — 2026-08-05
 
 - Add an independent BidiFix RTL app icon combining an astronaut visor with left-pointing RTL flow lines.

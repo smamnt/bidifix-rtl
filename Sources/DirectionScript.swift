@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.4.0";
+  const VERSION = "0.5.0";
   if (window.__bidiFixVersion === VERSION) {
     if (typeof window.__bidiFixRefreshBurst === "function") window.__bidiFixRefreshBurst();
     else window.__bidiFixRefresh?.();
@@ -12,8 +12,11 @@ enum DirectionScript {
   window.__bidiFixVersion = VERSION;
   window.__bidiFixObserver?.disconnect?.();
   window.__bidiFixEventController?.abort?.();
+  window.clearInterval?.(window.__bidiFixRenderInterval);
 
   const STYLE_ID = "bidifix-local-style";
+  const FONT_STYLE_ID = "bidifix-vazirmatn-style";
+  const FONT_ATTR = "data-bidifix-font";
   const ATTR = "data-bidifix-direction";
   const EDITOR_ATTR = "data-bidifix-editor-direction";
   const ROOTS = [
@@ -65,7 +68,37 @@ enum DirectionScript {
       style.id = STYLE_ID;
       (document.head || document.documentElement).appendChild(style);
     }
-    style.textContent = css;
+    if (style.textContent !== css) style.textContent = css;
+  }
+
+  function setFont(enabled, fontDataURL) {
+    if (fontDataURL) window.__bidiFixVazirmatnDataURL = fontDataURL;
+    const dataURL = window.__bidiFixVazirmatnDataURL || "";
+    let style = document.getElementById(FONT_STYLE_ID);
+    if (!style) {
+      style = document.createElement("style");
+      style.id = FONT_STYLE_ID;
+      (document.head || document.documentElement).appendChild(style);
+    }
+    const fontCSS = dataURL ? `
+      @font-face {
+        font-family: "BidiFix Vazirmatn";
+        src: url("${dataURL}") format("woff2");
+        font-style: normal;
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      html[${FONT_ATTR}="vazirmatn"] body,
+      html[${FONT_ATTR}="vazirmatn"] body * {
+        font-family: "BidiFix Vazirmatn", -apple-system, BlinkMacSystemFont, sans-serif !important;
+      }
+    ` : "";
+    if (style.textContent !== fontCSS) style.textContent = fontCSS;
+
+    if (enabled && dataURL) document.documentElement.setAttribute(FONT_ATTR, "vazirmatn");
+    else document.documentElement.removeAttribute(FONT_ATTR);
+    window.__bidiFixVazirmatnEnabled = Boolean(enabled && dataURL);
+    document.fonts?.ready?.then?.(() => window.__bidiFixRefreshBurst?.());
   }
 
   const rtlPattern = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/g;
@@ -189,6 +222,22 @@ enum DirectionScript {
     }, 80);
   };
 
+  let renderRefreshPending = false;
+  function refreshAfterRender() {
+    if (renderRefreshPending) return;
+    renderRefreshPending = true;
+    const afterFirstPaint = () => {
+      refresh();
+      window.requestAnimationFrame?.(() => refresh());
+      setTimeout(() => {
+        refresh();
+        renderRefreshPending = false;
+      }, 180);
+    };
+    if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(afterFirstPaint);
+    else setTimeout(afterFirstPaint, 0);
+  }
+
   const eventController = new AbortController();
   const eventOptions = { capture: true, signal: eventController.signal };
   window.__bidiFixEventController = eventController;
@@ -208,15 +257,38 @@ enum DirectionScript {
   window.__bidiFixObserver = new MutationObserver(records => {
     records.forEach(applyMutation);
     schedule();
+    refreshAfterRender();
   });
-  window.__bidiFixObserver.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
+  window.__bidiFixObserver.observe(document.documentElement, {
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ["class", "data-state", "aria-busy", "aria-hidden", "hidden"],
+    subtree: true
+  });
 
   window.__bidiFixRefresh = refresh;
   window.__bidiFixRefreshBurst = refreshBurst;
+  window.__bidiFixSetFont = setFont;
   window.__bidiFixDirectionForTest = directionFor;
   window.__bidiFixTextForTest = textFor;
+  window.__bidiFixRenderInterval = window.setInterval?.(() => {
+    if (!document.hidden) refresh();
+  }, 750);
   refreshBurst();
   return "installed";
 })();
 """#
+
+    static func fontConfigurationSource(enabled: Bool, fontDataURL: String?) -> String {
+        let dataURL = javascriptString(fontDataURL ?? "")
+        return "window.__bidiFixSetFont?.(\(enabled ? "true" : "false"), \(dataURL)); window.__bidiFixRefreshBurst?.();"
+    }
+
+    private static func javascriptString(_ value: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: [value]),
+              let json = String(data: data, encoding: .utf8),
+              json.count >= 2 else { return "\"\"" }
+        return String(json.dropFirst().dropLast())
+    }
 }

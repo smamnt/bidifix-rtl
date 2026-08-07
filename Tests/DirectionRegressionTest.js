@@ -90,5 +90,8 @@ if (injectedSource.includes("clearTimeout(timer)")) {
 for (const trigger of ["refreshBurst();", 'addEventListener("click", refreshBurst', 'addEventListener("focus", refreshBurst', 'addEventListener("popstate", refreshBurst']) {
   if (!injectedSource.includes(trigger)) throw new Error(`Automatic refresh trigger missing: ${trigger}`);
 }
+for (const renderTrigger of ["refreshAfterRender()", "attributes: true", "__bidiFixRenderInterval", "requestAnimationFrame"]) {
+  if (!injectedSource.includes(renderTrigger)) throw new Error(`Render-independent refresh missing: ${renderTrigger}`);
+}
 
 console.log("Direction and approval regressions: OK");

@@ -1,0 +1,30 @@
+const fs = require("fs");
+
+const [directionPath, appDelegatePath, controllerPath, buildPath, fontPath, licensePath] = process.argv.slice(2);
+const direction = fs.readFileSync(directionPath, "utf8");
+const appDelegate = fs.readFileSync(appDelegatePath, "utf8");
+const controller = fs.readFileSync(controllerPath, "utf8");
+const build = fs.readFileSync(buildPath, "utf8");
+const font = fs.readFileSync(fontPath);
+const license = fs.readFileSync(licensePath, "utf8");
+
+for (const pattern of ["__bidiFixSetFont", "BidiFix Vazirmatn", "data-bidifix-font", "fontConfigurationSource"]) {
+  if (!direction.includes(pattern)) throw new Error(`Font injection contract missing: ${pattern}`);
+}
+for (const pattern of ["BidiFixUseVazirmatn", "toggleVazirmatn", "استفاده از فونت وزیرمتن", "register(defaults:"]) {
+  if (!appDelegate.includes(pattern)) throw new Error(`Font preference contract missing: ${pattern}`);
+}
+for (const pattern of ["setVazirmatnEnabled", "sessionsByTargetID", "refreshAttachedTargetsLocked"]) {
+  if (!controller.includes(pattern)) throw new Error(`Live renderer update contract missing: ${pattern}`);
+}
+for (const asset of ["Vazirmatn-Variable.woff2", "Vazirmatn-OFL.txt"]) {
+  if (!build.includes(asset)) throw new Error(`Release build omits font asset: ${asset}`);
+}
+if (font.length < 50_000 || font.subarray(0, 4).toString("ascii") !== "wOF2") {
+  throw new Error("Bundled Vazirmatn file is not a valid WOFF2 asset");
+}
+if (!license.includes("SIL OPEN FONT LICENSE Version 1.1")) {
+  throw new Error("Vazirmatn OFL license is missing");
+}
+
+console.log("Vazirmatn regression tests: OK");
