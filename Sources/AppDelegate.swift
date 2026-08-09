@@ -231,7 +231,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.updateVazirmatnMenu()
                 if desired && !active {
                     self.vazirmatnMenuItem.state = .mixed
-                    self.vazirmatnMenuItem.title = "فونت وزیرمتن بارگذاری نشد"
+                    let message = (detail ?? "خطای نامشخص").replacingOccurrences(of: "\n", with: " ")
+                    self.vazirmatnMenuItem.title = "خطای فونت: \(String(message.prefix(72)))"
                     self.vazirmatnMenuItem.toolTip = detail
                     self.setStatus("RTL فعال است؛ خطا در فونت وزیرمتن", isActive: true)
                 } else if active {

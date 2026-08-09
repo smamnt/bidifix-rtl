@@ -2,6 +2,12 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.6 — 2026-08-09
+
+- Treat a missing renderer font runtime as an error instead of a silent success.
+- Aggregate font results across ChatGPT's internal page targets without allowing an unavailable target to report "default font" while the preference is enabled.
+- Show the renderer's actual font failure directly in the menu item.
+
 ## 0.5.5 — 2026-08-09
 
 - Wait for the renderer document before running the direction script at page startup.

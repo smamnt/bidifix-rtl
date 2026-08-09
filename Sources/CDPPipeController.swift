@@ -33,6 +33,7 @@ final class CDPPipeController {
     private let fontBase64: String?
     private let fontChunkSize = 12_000
     private var fontTransferGeneration: [String: Int] = [:]
+    private var fontStatuses: [String: (active: Bool, detail: String)] = [:]
 
     init(vazirmatnEnabled: Bool = false, fontData: Data? = nil) {
         self.vazirmatnEnabled = vazirmatnEnabled
@@ -86,6 +87,7 @@ final class CDPPipeController {
             attachedTargets.removeAll()
             sessionsByTargetID.removeAll()
             fontTransferGeneration.removeAll()
+            fontStatuses.removeAll()
         }
     }
 
@@ -136,6 +138,7 @@ final class CDPPipeController {
                 attachedTargets.remove(targetID)
                 if let sessionID = sessionsByTargetID.removeValue(forKey: targetID) {
                     fontTransferGeneration.removeValue(forKey: sessionID)
+                    fontStatuses.removeValue(forKey: sessionID)
                 }
             }
         case "Page.loadEventFired":
@@ -224,10 +227,11 @@ final class CDPPipeController {
         }
     }
 
-    private func configureFontLocked(sessionID: String) {
+    private func configureFontLocked(sessionID: String, attemptsRemaining: Int = 8) {
         let generation = (fontTransferGeneration[sessionID] ?? 0) + 1
         fontTransferGeneration[sessionID] = generation
         guard vazirmatnEnabled else {
+            fontStatuses.removeAll()
             evaluateJavaScriptLocked(
                 DirectionScript.fontConfigurationSource(enabled: false),
                 sessionID: sessionID
@@ -244,19 +248,34 @@ final class CDPPipeController {
 
         let transferID = "\(sessionID)-\(generation)"
         let encodedTransferID = DirectionScript.javascriptString(transferID)
-        var expressions = ["window.__bidiFixBeginFontTransfer?.(\(encodedTransferID), true);"]
+        var expressions = ["""
+        if (typeof window.__bidiFixBeginFontTransfer !== "function") throw new Error("BidiFix font runtime is unavailable");
+        window.__bidiFixBeginFontTransfer(\(encodedTransferID), true);
+        """]
         var index = fontBase64.startIndex
         while index < fontBase64.endIndex {
             let end = fontBase64.index(index, offsetBy: fontChunkSize, limitedBy: fontBase64.endIndex) ?? fontBase64.endIndex
             let chunk = String(fontBase64[index..<end])
-            expressions.append("window.__bidiFixAppendFontChunk?.(\(encodedTransferID), \(DirectionScript.javascriptString(chunk)));")
+            expressions.append("window.__bidiFixAppendFontChunk(\(encodedTransferID), \(DirectionScript.javascriptString(chunk)));")
             index = end
         }
-        expressions.append("window.__bidiFixFinishFontTransfer?.(\(encodedTransferID));")
-        evaluateSequenceLocked(expressions, sessionID: sessionID, generation: generation, index: 0)
+        expressions.append("window.__bidiFixFinishFontTransfer(\(encodedTransferID));")
+        evaluateSequenceLocked(
+            expressions,
+            sessionID: sessionID,
+            generation: generation,
+            attemptsRemaining: attemptsRemaining,
+            index: 0
+        )
     }
 
-    private func evaluateSequenceLocked(_ expressions: [String], sessionID: String, generation: Int, index: Int) {
+    private func evaluateSequenceLocked(
+        _ expressions: [String],
+        sessionID: String,
+        generation: Int,
+        attemptsRemaining: Int,
+        index: Int
+    ) {
         guard fontTransferGeneration[sessionID] == generation else { return }
         guard index < expressions.count else {
             scheduleFontStatusCheckLocked(sessionID: sessionID)
@@ -266,10 +285,22 @@ final class CDPPipeController {
             guard let self else { return }
             guard self.fontTransferGeneration[sessionID] == generation else { return }
             if let error {
-                self.onFontStatus?(true, false, error)
+                if error.contains("font runtime is unavailable"), attemptsRemaining > 1 {
+                    self.queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                        self?.configureFontLocked(sessionID: sessionID, attemptsRemaining: attemptsRemaining - 1)
+                    }
+                    return
+                }
+                self.recordFontStatusLocked(sessionID: sessionID, active: false, detail: error)
                 return
             }
-            self.evaluateSequenceLocked(expressions, sessionID: sessionID, generation: generation, index: index + 1)
+            self.evaluateSequenceLocked(
+                expressions,
+                sessionID: sessionID,
+                generation: generation,
+                attemptsRemaining: attemptsRemaining,
+                index: index + 1
+            )
         }
     }
 
@@ -314,7 +345,7 @@ final class CDPPipeController {
                       let protocolResult = message["result"] as? [String: Any],
                       let remoteObject = protocolResult["result"] as? [String: Any],
                       let value = remoteObject["value"] as? [String: Any] else {
-                    self?.onFontStatus?(self?.vazirmatnEnabled ?? false, false, "وضعیت فونت از رابط ChatGPT دریافت نشد")
+                    self?.recordFontStatusLocked(sessionID: sessionID, active: false, detail: "وضعیت فونت از رابط ChatGPT دریافت نشد")
                     return
                 }
                 let desired = value["desired"] as? Bool ?? false
@@ -324,8 +355,21 @@ final class CDPPipeController {
                 let computedFamily = value["computedFamily"] as? String ?? "unknown"
                 let detail = explicitError.isEmpty ? "FontFace: \(faceStatus) — computed: \(computedFamily)" : explicitError
                 NSLog("BidiFix font status — desired: \(desired), active: \(active), \(detail)")
-                self.onFontStatus?(desired, active, detail)
+                if self.vazirmatnEnabled {
+                    self.recordFontStatusLocked(sessionID: sessionID, active: active, detail: detail)
+                } else {
+                    self.onFontStatus?(false, false, detail)
+                }
             }
+        }
+    }
+
+    private func recordFontStatusLocked(sessionID: String, active: Bool, detail: String) {
+        fontStatuses[sessionID] = (active, detail)
+        if fontStatuses.values.contains(where: { $0.active }) {
+            onFontStatus?(true, true, fontStatuses.values.first(where: { $0.active })?.detail)
+        } else {
+            onFontStatus?(true, false, detail)
         }
     }
 
