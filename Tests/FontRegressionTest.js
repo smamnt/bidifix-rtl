@@ -8,7 +8,7 @@ const build = fs.readFileSync(buildPath, "utf8");
 const font = fs.readFileSync(fontPath);
 const license = fs.readFileSync(licensePath, "utf8");
 
-for (const pattern of ["__bidiFixSetFont", "BidiFix Vazirmatn", "data-bidifix-font", "fontConfigurationSource", "new FontFace", "decodeFontData", "document.fonts.add"]) {
+for (const pattern of ["__bidiFixSetFont", "__bidiFixFontStatus", "BidiFix Vazirmatn", "data-bidifix-font", "fontConfigurationSource", "new FontFace", "decodeFontData", "document.fonts.add", "computedFamily"]) {
   if (!direction.includes(pattern)) throw new Error(`Font injection contract missing: ${pattern}`);
 }
 if (direction.includes('src: url("${dataURL}")')) {
@@ -17,10 +17,10 @@ if (direction.includes('src: url("${dataURL}")')) {
 for (const pattern of ["BidiFixUseVazirmatn", "toggleVazirmatn", "استفاده از فونت وزیرمتن", "register(defaults:"]) {
   if (!appDelegate.includes(pattern)) throw new Error(`Font preference contract missing: ${pattern}`);
 }
-for (const pattern of ["setVazirmatnEnabled", "sessionsByTargetID", "refreshAttachedTargetsLocked"]) {
+for (const pattern of ["setVazirmatnEnabled", "sessionsByTargetID", "refreshAttachedTargetsLocked", "checkFontStatusLocked", "onFontStatus"]) {
   if (!controller.includes(pattern)) throw new Error(`Live renderer update contract missing: ${pattern}`);
 }
-for (const asset of ["Vazirmatn-Variable.woff2", "Vazirmatn-OFL.txt"]) {
+for (const asset of ["Vazirmatn-Regular.woff2", "Vazirmatn-OFL.txt"]) {
   if (!build.includes(asset)) throw new Error(`Release build omits font asset: ${asset}`);
 }
 if (font.length < 50_000 || font.subarray(0, 4).toString("ascii") !== "wOF2") {

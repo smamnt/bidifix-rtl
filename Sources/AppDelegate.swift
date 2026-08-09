@@ -124,10 +124,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateVazirmatnMenu() {
         guard vazirmatnMenuItem != nil else { return }
         vazirmatnMenuItem.state = isVazirmatnEnabled ? .on : .off
+        vazirmatnMenuItem.title = "استفاده از فونت وزیرمتن"
+        vazirmatnMenuItem.toolTip = nil
     }
 
     private func loadVazirmatnData() -> Data? {
-        guard let url = Bundle.main.url(forResource: "Vazirmatn-Variable", withExtension: "woff2") else {
+        guard let url = Bundle.main.url(forResource: "Vazirmatn-Regular", withExtension: "woff2") else {
             NSLog("BidiFix could not find bundled Vazirmatn font")
             return nil
         }
@@ -219,6 +221,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             fontData: loadVazirmatnData()
         )
         newController.onActivation = { [weak self] in self?.setStatus("اصلاح امن فعال است", isActive: true) }
+        newController.onFontStatus = { [weak self] desired, active, detail in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.updateVazirmatnMenu()
+                if desired && !active {
+                    self.vazirmatnMenuItem.state = .mixed
+                    self.vazirmatnMenuItem.title = "فونت وزیرمتن بارگذاری نشد"
+                    self.vazirmatnMenuItem.toolTip = detail
+                    self.setStatus("RTL فعال است؛ خطا در فونت وزیرمتن", isActive: true)
+                } else if active {
+                    self.setStatus("RTL و فونت وزیرمتن فعال است", isActive: true)
+                }
+            }
+        }
         newController.onError = { [weak self] error in
             DispatchQueue.main.async {
                 self?.controller = nil

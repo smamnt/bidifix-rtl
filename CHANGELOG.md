@@ -2,6 +2,13 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.2 — 2026-08-09
+
+- Apply direction to ordered and unordered list containers so Persian list markers stay on the right.
+- Replace the variable font with the more broadly compatible static Vazirmatn webfont.
+- Override ChatGPT font variables in addition to element-level font styles.
+- Verify the loaded face and computed font inside the renderer, and expose a visible menu status when font activation fails.
+
 ## 0.5.1 — 2026-08-07
 
 - Load the bundled Vazirmatn file through the CSS Font Loading API as binary data.

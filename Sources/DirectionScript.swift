@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.1";
+  const VERSION = "0.5.2";
   if (window.__bidiFixVersion === VERSION) {
     if (typeof window.__bidiFixRefreshBurst === "function") window.__bidiFixRefreshBurst();
     else window.__bidiFixRefresh?.();
@@ -44,8 +44,8 @@ enum DirectionScript {
     "[class*='markdown']",
     "[class*='prose']"
   ].join(",");
-  const BLOCKS = "p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,button,label,[role='button'],[role='heading'],[role='alert'],.whitespace-pre-wrap";
-  const DOCUMENT_BLOCKS = "p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,.whitespace-pre-wrap";
+  const BLOCKS = "p,ol,ul,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,button,label,[role='button'],[role='heading'],[role='alert'],.whitespace-pre-wrap";
+  const DOCUMENT_BLOCKS = "p,ol,ul,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,.whitespace-pre-wrap";
 
   const css = `
     [${ATTR}="rtl"] { direction: rtl !important; text-align: right !important; unicode-bidi: isolate !important; }
@@ -55,6 +55,14 @@ enum DirectionScript {
     }
     [${EDITOR_ATTR}="ltr"], [${EDITOR_ATTR}="ltr"] > *, [${EDITOR_ATTR}="ltr"] p {
       direction: ltr !important; text-align: left !important; unicode-bidi: isolate !important;
+    }
+    ol[${ATTR}="rtl"], ul[${ATTR}="rtl"] {
+      direction: rtl !important; text-align: right !important;
+      padding-left: 0 !important; padding-right: 1.5rem !important;
+    }
+    ol[${ATTR}="ltr"], ul[${ATTR}="ltr"] {
+      direction: ltr !important; text-align: left !important;
+      padding-right: 0 !important; padding-left: 1.5rem !important;
     }
     pre, code, kbd, samp, [${ATTR}] pre, [${ATTR}] code, [${ATTR}] kbd, [${ATTR}] samp {
       direction: ltr !important; text-align: left !important; unicode-bidi: isolate !important;
@@ -73,6 +81,10 @@ enum DirectionScript {
 
   function ensureFontStyle() {
     const fontCSS = `
+      html[${FONT_ATTR}="vazirmatn"] {
+        --font-sans: "BidiFix Vazirmatn", -apple-system, BlinkMacSystemFont, sans-serif !important;
+        --font-serif: "BidiFix Vazirmatn", -apple-system, BlinkMacSystemFont, sans-serif !important;
+      }
       html[${FONT_ATTR}="vazirmatn"] body,
       html[${FONT_ATTR}="vazirmatn"] body * {
         font-family: "BidiFix Vazirmatn", -apple-system, BlinkMacSystemFont, sans-serif !important;
@@ -100,13 +112,26 @@ enum DirectionScript {
     if (window.__bidiFixVazirmatnFace?.status === "loaded") return window.__bidiFixVazirmatnFace;
     const face = new FontFace(
       "BidiFix Vazirmatn",
-      decodeFontData(fontDataURL),
-      { style: "normal", weight: "100 900" }
+      decodeFontData(fontDataURL)
     );
     const loadedFace = await face.load();
     document.fonts.add(loadedFace);
     window.__bidiFixVazirmatnFace = loadedFace;
     return loadedFace;
+  }
+
+  function fontStatus() {
+    const sample = document.querySelector("main p,main li,[role='main'] p,[role='main'] li") || document.body;
+    const computedFamily = sample ? getComputedStyle(sample).fontFamily : "";
+    const desired = Boolean(window.__bidiFixVazirmatnDesired);
+    const faceLoaded = window.__bidiFixVazirmatnFace?.status === "loaded";
+    return {
+      desired,
+      enabled: Boolean(desired && faceLoaded && computedFamily.includes("BidiFix Vazirmatn")),
+      faceStatus: window.__bidiFixVazirmatnFace?.status || "missing",
+      computedFamily,
+      error: window.__bidiFixFontError || ""
+    };
   }
 
   function setFont(enabled, fontDataURL) {
@@ -306,6 +331,7 @@ enum DirectionScript {
   window.__bidiFixRefresh = refresh;
   window.__bidiFixRefreshBurst = refreshBurst;
   window.__bidiFixSetFont = setFont;
+  window.__bidiFixFontStatus = fontStatus;
   window.__bidiFixDirectionForTest = directionFor;
   window.__bidiFixTextForTest = textFor;
   window.__bidiFixRenderInterval = window.setInterval?.(() => {

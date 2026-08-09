@@ -75,6 +75,12 @@ for (const selector of ["main", "[role='main']"]) {
 if (!injectedSource.includes("document.querySelectorAll(CONTENT_AREAS)")) {
   throw new Error("Main conversation content is not refreshed");
 }
+if (!injectedSource.includes('p,ol,ul,li,blockquote')) {
+  throw new Error("List containers are missing from direction blocks");
+}
+for (const listRule of ['ol[${ATTR}="rtl"]', 'ul[${ATTR}="rtl"]', "padding-right: 1.5rem"]) {
+  if (!injectedSource.includes(listRule)) throw new Error(`RTL list layout rule missing: ${listRule}`);
+}
 for (const selector of ["article", "[role='document']", "[data-testid*='artifact']", "[data-testid*='file-preview']", "[class*='markdown']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Document viewer selector missing: ${selector}`);
 }

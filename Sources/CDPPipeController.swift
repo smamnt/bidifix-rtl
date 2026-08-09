@@ -17,6 +17,7 @@ final class CDPPipeController {
 
     var onActivation: (() -> Void)?
     var onError: ((Error) -> Void)?
+    var onFontStatus: ((_ desired: Bool, _ active: Bool, _ detail: String?) -> Void)?
 
     private let queue = DispatchQueue(label: "app.bidifix.cdp-pipe")
     private var readHandle: FileHandle?
@@ -75,6 +76,7 @@ final class CDPPipeController {
                     params: ["expression": expression, "returnByValue": true, "awaitPromise": false],
                     sessionID: sessionID
                 )
+                self.checkFontStatusLocked(sessionID: sessionID)
             }
         }
     }
@@ -194,7 +196,35 @@ final class CDPPipeController {
             params: ["expression": source, "returnByValue": true, "awaitPromise": false],
             sessionID: sessionID
         ) { [weak self] message in
-            if message["error"] == nil { self?.onActivation?() }
+            if message["error"] == nil {
+                self?.onActivation?()
+                self?.checkFontStatusLocked(sessionID: sessionID)
+            }
+        }
+    }
+
+    private func checkFontStatusLocked(sessionID: String) {
+        let expression = "new Promise(resolve => setTimeout(() => resolve(window.__bidiFixFontStatus?.() || { desired: false, enabled: false, error: 'status unavailable' }), 650))"
+        sendLocked(
+            method: "Runtime.evaluate",
+            params: ["expression": expression, "returnByValue": true, "awaitPromise": true],
+            sessionID: sessionID
+        ) { [weak self] message in
+            guard let self,
+                  message["error"] == nil,
+                  let protocolResult = message["result"] as? [String: Any],
+                  let remoteObject = protocolResult["result"] as? [String: Any],
+                  let value = remoteObject["value"] as? [String: Any] else {
+                self?.onFontStatus?(self?.vazirmatnEnabled ?? false, false, "وضعیت فونت از رابط ChatGPT دریافت نشد")
+                return
+            }
+            let desired = value["desired"] as? Bool ?? false
+            let active = value["enabled"] as? Bool ?? false
+            let explicitError = value["error"] as? String ?? ""
+            let faceStatus = value["faceStatus"] as? String ?? "unknown"
+            let computedFamily = value["computedFamily"] as? String ?? "unknown"
+            let detail = explicitError.isEmpty ? "FontFace: \(faceStatus) — computed: \(computedFamily)" : explicitError
+            self.onFontStatus?(desired, active, detail)
         }
     }
 
