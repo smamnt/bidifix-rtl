@@ -29,11 +29,13 @@ final class CDPPipeController {
     private var sessionsByTargetID: [String: String] = [:]
     private var childPID: pid_t = 0
     private var vazirmatnEnabled: Bool
-    private let fontDataURL: String?
+    private let fontBase64: String?
+    private let fontChunkSize = 12_000
+    private var fontTransferGeneration: [String: Int] = [:]
 
     init(vazirmatnEnabled: Bool = false, fontData: Data? = nil) {
         self.vazirmatnEnabled = vazirmatnEnabled
-        self.fontDataURL = fontData.map { "data:font/woff2;base64,\($0.base64EncodedString())" }
+        self.fontBase64 = fontData?.base64EncodedString()
     }
 
     func launch(executablePath: String) throws {
@@ -66,17 +68,8 @@ final class CDPPipeController {
         queue.async { [weak self] in
             guard let self else { return }
             self.vazirmatnEnabled = enabled
-            let expression = DirectionScript.fontConfigurationSource(
-                enabled: enabled,
-                fontDataURL: self.fontDataURL
-            )
             self.sessionsByTargetID.values.forEach { sessionID in
-                self.sendLocked(
-                    method: "Runtime.evaluate",
-                    params: ["expression": expression, "returnByValue": true, "awaitPromise": false],
-                    sessionID: sessionID
-                )
-                self.scheduleFontStatusCheckLocked(sessionID: sessionID)
+                self.configureFontLocked(sessionID: sessionID)
             }
         }
     }
@@ -91,6 +84,7 @@ final class CDPPipeController {
             pending.removeAll()
             attachedTargets.removeAll()
             sessionsByTargetID.removeAll()
+            fontTransferGeneration.removeAll()
         }
     }
 
@@ -139,7 +133,14 @@ final class CDPPipeController {
         case "Target.targetDestroyed":
             if let targetID = params["targetId"] as? String {
                 attachedTargets.remove(targetID)
-                sessionsByTargetID.removeValue(forKey: targetID)
+                if let sessionID = sessionsByTargetID.removeValue(forKey: targetID) {
+                    fontTransferGeneration.removeValue(forKey: sessionID)
+                }
+            }
+        case "Page.loadEventFired":
+            if let sessionID = message["sessionId"] as? String,
+               sessionsByTargetID.values.contains(sessionID) {
+                configureFontLocked(sessionID: sessionID)
             }
         default:
             break
@@ -172,6 +173,7 @@ final class CDPPipeController {
                 return
             }
             self.sessionsByTargetID[targetID] = sessionID
+            self.sendLocked(method: "Page.enable", params: [:], sessionID: sessionID)
             self.injectLocked(sessionID: sessionID)
         }
     }
@@ -182,10 +184,7 @@ final class CDPPipeController {
     }
 
     private func injectLocked(sessionID: String) {
-        let source = DirectionScript.source + "\n" + DirectionScript.fontConfigurationSource(
-            enabled: vazirmatnEnabled,
-            fontDataURL: fontDataURL
-        )
+        let source = DirectionScript.source
         sendLocked(
             method: "Page.addScriptToEvaluateOnNewDocument",
             params: ["source": source],
@@ -196,11 +195,90 @@ final class CDPPipeController {
             params: ["expression": source, "returnByValue": true, "awaitPromise": false],
             sessionID: sessionID
         ) { [weak self] message in
-            if message["error"] == nil {
-                self?.onActivation?()
+            guard let self else { return }
+            if let detail = self.javaScriptErrorDetail(message) {
+                self.onError?(NSError(domain: "BidiFix.JavaScript", code: 1, userInfo: [NSLocalizedDescriptionKey: detail]))
+                return
+            }
+            self.onActivation?()
+            self.configureFontLocked(sessionID: sessionID)
+        }
+    }
+
+    private func configureFontLocked(sessionID: String) {
+        let generation = (fontTransferGeneration[sessionID] ?? 0) + 1
+        fontTransferGeneration[sessionID] = generation
+        guard vazirmatnEnabled else {
+            evaluateJavaScriptLocked(
+                DirectionScript.fontConfigurationSource(enabled: false),
+                sessionID: sessionID
+            ) { [weak self] _ in
+                guard self?.fontTransferGeneration[sessionID] == generation else { return }
                 self?.scheduleFontStatusCheckLocked(sessionID: sessionID)
             }
+            return
         }
+        guard let fontBase64, !fontBase64.isEmpty else {
+            onFontStatus?(true, false, "فایل فونت وزیرمتن داخل برنامه پیدا نشد")
+            return
+        }
+
+        let transferID = "\(sessionID)-\(generation)"
+        let encodedTransferID = DirectionScript.javascriptString(transferID)
+        var expressions = ["window.__bidiFixBeginFontTransfer?.(\(encodedTransferID), true);"]
+        var index = fontBase64.startIndex
+        while index < fontBase64.endIndex {
+            let end = fontBase64.index(index, offsetBy: fontChunkSize, limitedBy: fontBase64.endIndex) ?? fontBase64.endIndex
+            let chunk = String(fontBase64[index..<end])
+            expressions.append("window.__bidiFixAppendFontChunk?.(\(encodedTransferID), \(DirectionScript.javascriptString(chunk)));")
+            index = end
+        }
+        expressions.append("window.__bidiFixFinishFontTransfer?.(\(encodedTransferID));")
+        evaluateSequenceLocked(expressions, sessionID: sessionID, generation: generation, index: 0)
+    }
+
+    private func evaluateSequenceLocked(_ expressions: [String], sessionID: String, generation: Int, index: Int) {
+        guard fontTransferGeneration[sessionID] == generation else { return }
+        guard index < expressions.count else {
+            scheduleFontStatusCheckLocked(sessionID: sessionID)
+            return
+        }
+        evaluateJavaScriptLocked(expressions[index], sessionID: sessionID) { [weak self] error in
+            guard let self else { return }
+            guard self.fontTransferGeneration[sessionID] == generation else { return }
+            if let error {
+                self.onFontStatus?(true, false, error)
+                return
+            }
+            self.evaluateSequenceLocked(expressions, sessionID: sessionID, generation: generation, index: index + 1)
+        }
+    }
+
+    private func evaluateJavaScriptLocked(
+        _ expression: String,
+        sessionID: String,
+        completion: @escaping (String?) -> Void
+    ) {
+        sendLocked(
+            method: "Runtime.evaluate",
+            params: ["expression": expression, "returnByValue": true, "awaitPromise": false],
+            sessionID: sessionID
+        ) { [weak self] message in
+            completion(self?.javaScriptErrorDetail(message))
+        }
+    }
+
+    private func javaScriptErrorDetail(_ message: [String: Any]) -> String? {
+        if let error = message["error"] as? [String: Any] {
+            return error["message"] as? String ?? "خطای ارتباط با رابط ChatGPT"
+        }
+        guard let result = message["result"] as? [String: Any],
+              let exception = result["exceptionDetails"] as? [String: Any] else { return nil }
+        if let exceptionObject = exception["exception"] as? [String: Any],
+           let description = exceptionObject["description"] as? String {
+            return description
+        }
+        return exception["text"] as? String ?? "اجرای فونت در رابط ChatGPT ناموفق بود"
     }
 
     private func scheduleFontStatusCheckLocked(sessionID: String) {
@@ -213,7 +291,7 @@ final class CDPPipeController {
                 sessionID: sessionID
             ) { [weak self] message in
                 guard let self,
-                      message["error"] == nil,
+                      self.javaScriptErrorDetail(message) == nil,
                       let protocolResult = message["result"] as? [String: Any],
                       let remoteObject = protocolResult["result"] as? [String: Any],
                       let value = remoteObject["value"] as? [String: Any] else {

@@ -2,6 +2,12 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.4 — 2026-08-09
+
+- Transfer the bundled font to ChatGPT in small ordered chunks instead of one oversized command.
+- Detect JavaScript exceptions returned by the renderer instead of reporting a false success.
+- Reapply the font after a renderer page load and show an actionable font error in the menu.
+
 ## 0.5.3 — 2026-08-09
 
 - Use the font's exact internal family name for both FontFace and CSS matching.

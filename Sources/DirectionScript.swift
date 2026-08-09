@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.3";
+  const VERSION = "0.5.4";
   if (window.__bidiFixVersion === VERSION) {
     if (typeof window.__bidiFixRefreshBurst === "function") window.__bidiFixRefreshBurst();
     else window.__bidiFixRefresh?.();
@@ -170,6 +170,29 @@ enum DirectionScript {
       window.__bidiFixVazirmatnEnabled = false;
       window.__bidiFixFontError = String(error);
     });
+  }
+
+  function beginFontTransfer(transferID, enabled) {
+    window.__bidiFixFontTransfer = { id: String(transferID), enabled: Boolean(enabled), chunks: [] };
+    return true;
+  }
+
+  function appendFontChunk(transferID, chunk) {
+    const transfer = window.__bidiFixFontTransfer;
+    if (!transfer || !Array.isArray(transfer.chunks)) throw new Error("Font transfer was not started");
+    if (transfer.id !== String(transferID)) throw new Error("Font transfer was superseded");
+    transfer.chunks.push(String(chunk || ""));
+    return transfer.chunks.length;
+  }
+
+  function finishFontTransfer(transferID) {
+    const transfer = window.__bidiFixFontTransfer;
+    if (!transfer || !Array.isArray(transfer.chunks)) throw new Error("Font transfer is incomplete");
+    if (transfer.id !== String(transferID)) throw new Error("Font transfer was superseded");
+    const dataURL = "data:font/woff2;base64," + transfer.chunks.join("");
+    delete window.__bidiFixFontTransfer;
+    setFont(transfer.enabled, dataURL);
+    return true;
   }
 
   const rtlPattern = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/g;
@@ -341,6 +364,9 @@ enum DirectionScript {
   window.__bidiFixRefresh = refresh;
   window.__bidiFixRefreshBurst = refreshBurst;
   window.__bidiFixSetFont = setFont;
+  window.__bidiFixBeginFontTransfer = beginFontTransfer;
+  window.__bidiFixAppendFontChunk = appendFontChunk;
+  window.__bidiFixFinishFontTransfer = finishFontTransfer;
   window.__bidiFixFontStatus = fontStatus;
   window.__bidiFixDirectionForTest = directionFor;
   window.__bidiFixTextForTest = textFor;
@@ -352,12 +378,11 @@ enum DirectionScript {
 })();
 """#
 
-    static func fontConfigurationSource(enabled: Bool, fontDataURL: String?) -> String {
-        let dataURL = javascriptString(fontDataURL ?? "")
-        return "window.__bidiFixSetFont?.(\(enabled ? "true" : "false"), \(dataURL)); window.__bidiFixRefreshBurst?.();"
+    static func fontConfigurationSource(enabled: Bool) -> String {
+        "window.__bidiFixSetFont?.(\(enabled ? "true" : "false"), \"\"); window.__bidiFixRefreshBurst?.();"
     }
 
-    private static func javascriptString(_ value: String) -> String {
+    static func javascriptString(_ value: String) -> String {
         guard let data = try? JSONSerialization.data(withJSONObject: [value]),
               let json = String(data: data, encoding: .utf8),
               json.count >= 2 else { return "\"\"" }

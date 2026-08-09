@@ -232,6 +232,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.setStatus("RTL فعال است؛ خطا در فونت وزیرمتن", isActive: true)
                 } else if active {
                     self.setStatus("RTL و فونت وزیرمتن فعال است", isActive: true)
+                } else {
+                    self.setStatus("RTL فعال است؛ فونت پیش‌فرض", isActive: true)
                 }
             }
         }
