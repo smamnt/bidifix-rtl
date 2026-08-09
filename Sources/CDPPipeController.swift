@@ -16,6 +16,7 @@ final class CDPPipeController {
     }
 
     var onActivation: (() -> Void)?
+    var onActivationError: ((String) -> Void)?
     var onError: ((Error) -> Void)?
     var onFontStatus: ((_ desired: Bool, _ active: Bool, _ detail: String?) -> Void)?
 
@@ -185,11 +186,22 @@ final class CDPPipeController {
 
     private func injectLocked(sessionID: String) {
         let source = DirectionScript.source
+        let deferredSource = """
+        if (document.documentElement) {
+          \(source)
+        } else {
+          document.addEventListener("DOMContentLoaded", () => { \(source) }, { once: true });
+        }
+        """
         sendLocked(
             method: "Page.addScriptToEvaluateOnNewDocument",
-            params: ["source": source],
+            params: ["source": deferredSource],
             sessionID: sessionID
         )
+        evaluateDirectionLocked(source, sessionID: sessionID, attemptsRemaining: 8)
+    }
+
+    private func evaluateDirectionLocked(_ source: String, sessionID: String, attemptsRemaining: Int) {
         sendLocked(
             method: "Runtime.evaluate",
             params: ["expression": source, "returnByValue": true, "awaitPromise": false],
@@ -197,7 +209,14 @@ final class CDPPipeController {
         ) { [weak self] message in
             guard let self else { return }
             if let detail = self.javaScriptErrorDetail(message) {
-                self.onError?(NSError(domain: "BidiFix.JavaScript", code: 1, userInfo: [NSLocalizedDescriptionKey: detail]))
+                guard attemptsRemaining > 1 else {
+                    self.onActivationError?(detail)
+                    return
+                }
+                self.queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                    guard let self, self.sessionsByTargetID.values.contains(sessionID) else { return }
+                    self.evaluateDirectionLocked(source, sessionID: sessionID, attemptsRemaining: attemptsRemaining - 1)
+                }
                 return
             }
             self.onActivation?()

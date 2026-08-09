@@ -2,6 +2,12 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.5 — 2026-08-09
+
+- Wait for the renderer document before running the direction script at page startup.
+- Retry transient renderer initialization failures without closing the private pipe.
+- Keep activation errors separate from transport failures so ChatGPT remains connected.
+
 ## 0.5.4 — 2026-08-09
 
 - Transfer the bundled font to ChatGPT in small ordered chunks instead of one oversized command.

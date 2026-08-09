@@ -17,7 +17,7 @@ if (!direction.includes('src: url("${dataURL}")') || !direction.includes("decode
 for (const pattern of ["BidiFixUseVazirmatn", "toggleVazirmatn", "استفاده از فونت وزیرمتن", "register(defaults:"]) {
   if (!appDelegate.includes(pattern)) throw new Error(`Font preference contract missing: ${pattern}`);
 }
-for (const pattern of ["setVazirmatnEnabled", "sessionsByTargetID", "refreshAttachedTargetsLocked", "scheduleFontStatusCheckLocked", "onFontStatus", "fontChunkSize", "evaluateSequenceLocked", "exceptionDetails", "Page.loadEventFired"]) {
+for (const pattern of ["setVazirmatnEnabled", "sessionsByTargetID", "refreshAttachedTargetsLocked", "scheduleFontStatusCheckLocked", "onFontStatus", "fontChunkSize", "evaluateSequenceLocked", "exceptionDetails", "Page.loadEventFired", "evaluateDirectionLocked", "DOMContentLoaded", "onActivationError"]) {
   if (!controller.includes(pattern)) throw new Error(`Live renderer update contract missing: ${pattern}`);
 }
 for (const asset of ["Vazirmatn-Regular.woff2", "Vazirmatn-OFL.txt"]) {

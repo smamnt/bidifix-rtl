@@ -221,6 +221,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             fontData: loadVazirmatnData()
         )
         newController.onActivation = { [weak self] in self?.setStatus("اصلاح امن فعال است", isActive: true) }
+        newController.onActivationError = { [weak self] detail in
+            self?.setStatus("رابط ChatGPT هنوز آماده نیست", isActive: false)
+            NSLog("BidiFix renderer activation error: \(detail)")
+        }
         newController.onFontStatus = { [weak self] desired, active, detail in
             DispatchQueue.main.async {
                 guard let self else { return }
