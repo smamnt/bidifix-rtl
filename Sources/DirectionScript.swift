@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.2";
+  const VERSION = "0.5.3";
   if (window.__bidiFixVersion === VERSION) {
     if (typeof window.__bidiFixRefreshBurst === "function") window.__bidiFixRefreshBurst();
     else window.__bidiFixRefresh?.();
@@ -80,14 +80,24 @@ enum DirectionScript {
   }
 
   function ensureFontStyle() {
-    const fontCSS = `
+    const dataURL = window.__bidiFixVazirmatnDataURL || "";
+    const fontFaceCSS = dataURL ? `
+      @font-face {
+        font-family: "Vazirmatn";
+        src: url("${dataURL}") format("woff2");
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+      }
+    ` : "";
+    const fontCSS = `${fontFaceCSS}
       html[${FONT_ATTR}="vazirmatn"] {
-        --font-sans: "BidiFix Vazirmatn", -apple-system, BlinkMacSystemFont, sans-serif !important;
-        --font-serif: "BidiFix Vazirmatn", -apple-system, BlinkMacSystemFont, sans-serif !important;
+        --font-sans: "Vazirmatn", sans-serif !important;
+        --font-serif: "Vazirmatn", sans-serif !important;
       }
       html[${FONT_ATTR}="vazirmatn"] body,
       html[${FONT_ATTR}="vazirmatn"] body * {
-        font-family: "BidiFix Vazirmatn", -apple-system, BlinkMacSystemFont, sans-serif !important;
+        font-family: "Vazirmatn", sans-serif !important;
       }
     `;
     let style = document.getElementById(FONT_STYLE_ID);
@@ -111,7 +121,7 @@ enum DirectionScript {
   async function loadBundledFont(fontDataURL) {
     if (window.__bidiFixVazirmatnFace?.status === "loaded") return window.__bidiFixVazirmatnFace;
     const face = new FontFace(
-      "BidiFix Vazirmatn",
+      "Vazirmatn",
       decodeFontData(fontDataURL)
     );
     const loadedFace = await face.load();
@@ -127,7 +137,7 @@ enum DirectionScript {
     const faceLoaded = window.__bidiFixVazirmatnFace?.status === "loaded";
     return {
       desired,
-      enabled: Boolean(desired && faceLoaded && computedFamily.includes("BidiFix Vazirmatn")),
+      enabled: Boolean(desired && faceLoaded && computedFamily.includes("Vazirmatn")),
       faceStatus: window.__bidiFixVazirmatnFace?.status || "missing",
       computedFamily,
       error: window.__bidiFixFontError || ""

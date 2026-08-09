@@ -2,6 +2,13 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.3 — 2026-08-09
+
+- Use the font's exact internal family name for both FontFace and CSS matching.
+- Keep a CSS font-face fallback alongside direct binary FontFace loading.
+- Move renderer font verification to a delayed controller query instead of an in-page promise.
+- Log and display the real loaded/computed font state rather than failing silently.
+
 ## 0.5.2 — 2026-08-09
 
 - Apply direction to ordered and unordered list containers so Persian list markers stay on the right.
