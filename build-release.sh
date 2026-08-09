@@ -30,6 +30,7 @@ for ARCH in arm64 x86_64; do
     -framework Foundation \
     -framework ServiceManagement \
     "$PROJECT_DIR/Sources/DirectionScript.swift" \
+    "$PROJECT_DIR/Sources/DiagnosticLog.swift" \
     "$PROJECT_DIR/Sources/CDPPipeController.swift" \
     "$PROJECT_DIR/Sources/AppDelegate.swift" \
     "$PROJECT_DIR/Sources/main.swift" \

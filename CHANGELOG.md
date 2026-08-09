@@ -2,6 +2,13 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.7 — 2026-08-09
+
+- Mark renderer installation complete only after every direction and font API is available.
+- Recover automatically from a partially installed renderer script.
+- Add a private rotating local diagnostic log with menu actions to view or clear it.
+- Use right-to-left layout for the BidiFix status menu.
+
 ## 0.5.6 — 2026-08-09
 
 - Treat a missing renderer font runtime as an error instead of a silent success.

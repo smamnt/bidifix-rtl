@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: [vazirmatnEnabledKey: true])
+        DiagnosticLog.shared.write("BidiFix شروع شد؛ وزیرمتن: \(isVazirmatnEnabled ? "روشن" : "خاموش")")
         setupMenu()
         monitorChatGPTLaunches()
         offerLaunchAtLoginOnce()
@@ -35,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.toolTip = "BidiFix RTL"
 
         let menu = NSMenu()
+        menu.userInterfaceLayoutDirection = .rightToLeft
         statusMenuItem = NSMenuItem(title: "آماده‌سازی…", action: nil, keyEquivalent: "")
         statusMenuItem.isEnabled = false
         menu.addItem(statusMenuItem)
@@ -62,6 +64,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let privacy = NSMenuItem(title: "حریم خصوصی: بدون شبکه و بدون ذخیرهٔ متن", action: nil, keyEquivalent: "")
         privacy.isEnabled = false
         menu.addItem(privacy)
+
+        let showLogs = NSMenuItem(title: "نمایش گزارش خطاها…", action: #selector(showDiagnosticLog), keyEquivalent: "")
+        showLogs.target = self
+        menu.addItem(showLogs)
+
+        let clearLogs = NSMenuItem(title: "پاک‌کردن گزارش‌ها", action: #selector(clearDiagnosticLog), keyEquivalent: "")
+        clearLogs.target = self
+        menu.addItem(clearLogs)
 
         let quit = NSMenuItem(title: "خروج از BidiFix", action: #selector(quitApp), keyEquivalent: "q")
         quit.target = self
@@ -131,9 +141,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func loadVazirmatnData() -> Data? {
         guard let url = Bundle.main.url(forResource: "Vazirmatn-Regular", withExtension: "woff2") else {
             NSLog("BidiFix could not find bundled Vazirmatn font")
+            DiagnosticLog.shared.write("خطا: فایل فونت وزیرمتن داخل بسته پیدا نشد")
             return nil
         }
-        return try? Data(contentsOf: url)
+        do {
+            let data = try Data(contentsOf: url)
+            DiagnosticLog.shared.write("فایل فونت خوانده شد؛ اندازه: \(data.count) بایت")
+            return data
+        } catch {
+            DiagnosticLog.shared.write("خطا در خواندن فایل فونت: \(error.localizedDescription)")
+            return nil
+        }
     }
 
     private func setLaunchAtLogin(enabled: Bool) {
@@ -220,12 +238,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             vazirmatnEnabled: isVazirmatnEnabled,
             fontData: loadVazirmatnData()
         )
-        newController.onActivation = { [weak self] in self?.setStatus("اصلاح امن فعال است", isActive: true) }
+        newController.onActivation = { [weak self] in
+            DiagnosticLog.shared.write("اسکریپت اصلاح جهت فعال شد")
+            self?.setStatus("اصلاح امن فعال است", isActive: true)
+        }
         newController.onActivationError = { [weak self] detail in
             self?.setStatus("رابط ChatGPT هنوز آماده نیست", isActive: false)
+            DiagnosticLog.shared.write("خطای فعال‌سازی رابط: \(detail)")
             NSLog("BidiFix renderer activation error: \(detail)")
         }
         newController.onFontStatus = { [weak self] desired, active, detail in
+            DiagnosticLog.shared.write("وضعیت فونت — درخواستی: \(desired)، فعال: \(active)، جزئیات: \(detail ?? "ندارد")")
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.updateVazirmatnMenu()
@@ -243,6 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         newController.onError = { [weak self] error in
+            DiagnosticLog.shared.write("خطای ارتباط خصوصی: \(error.localizedDescription)")
             DispatchQueue.main.async {
                 self?.controller = nil
                 self?.setStatus("منتظر اجرای دوبارهٔ ChatGPT…", isActive: false)
@@ -253,9 +277,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         do {
             try newController.launch(executablePath: chatGPTExecutableURL.path)
+            DiagnosticLog.shared.write("ChatGPT با Pipe خصوصی اجرا شد")
             relaunchInProgress = false
             setStatus("در انتظار رابط ChatGPT…")
         } catch {
+            DiagnosticLog.shared.write("راه‌اندازی ChatGPT ناموفق بود: \(error.localizedDescription)")
             relaunchInProgress = false
             controller = nil
             showError("اجرای امن ناموفق بود", error.localizedDescription)
@@ -302,6 +328,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func restartChatGPT() {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: chatGPTBundleID)
         running.isEmpty ? launchWithPrivatePipe() : terminateThenLaunch(running)
+    }
+    @objc private func showDiagnosticLog() {
+        DiagnosticLog.shared.ensureFileExists()
+        NSWorkspace.shared.open(DiagnosticLog.shared.fileURL)
+    }
+    @objc private func clearDiagnosticLog() {
+        DiagnosticLog.shared.clear()
+        setStatus("گزارش‌ها پاک شدند", isActive: active)
     }
     @objc private func quitApp() { NSApplication.shared.terminate(nil) }
 }

@@ -3,13 +3,18 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.6";
-  if (window.__bidiFixVersion === VERSION) {
+  const VERSION = "0.5.7";
+  const installationComplete =
+    typeof window.__bidiFixRefreshBurst === "function" &&
+    typeof window.__bidiFixSetFont === "function" &&
+    typeof window.__bidiFixBeginFontTransfer === "function" &&
+    typeof window.__bidiFixAppendFontChunk === "function" &&
+    typeof window.__bidiFixFinishFontTransfer === "function";
+  if (window.__bidiFixVersion === VERSION && installationComplete) {
     if (typeof window.__bidiFixRefreshBurst === "function") window.__bidiFixRefreshBurst();
     else window.__bidiFixRefresh?.();
     return "already-installed";
   }
-  window.__bidiFixVersion = VERSION;
   window.__bidiFixObserver?.disconnect?.();
   window.__bidiFixEventController?.abort?.();
   window.clearInterval?.(window.__bidiFixRenderInterval);
@@ -373,6 +378,7 @@ enum DirectionScript {
   window.__bidiFixRenderInterval = window.setInterval?.(() => {
     if (!document.hidden) refresh();
   }, 750);
+  window.__bidiFixVersion = VERSION;
   refreshBurst();
   return "installed";
 })();
