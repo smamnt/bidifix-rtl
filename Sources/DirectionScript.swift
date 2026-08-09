@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.7";
+  const VERSION = "0.5.8";
   const installationComplete =
     typeof window.__bidiFixRefreshBurst === "function" &&
     typeof window.__bidiFixSetFont === "function" &&

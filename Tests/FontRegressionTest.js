@@ -17,8 +17,11 @@ if (!direction.includes('src: url("${dataURL}")') || !direction.includes("decode
 for (const pattern of ["BidiFixUseVazirmatn", "toggleVazirmatn", "استفاده از فونت وزیرمتن", "register(defaults:"]) {
   if (!appDelegate.includes(pattern)) throw new Error(`Font preference contract missing: ${pattern}`);
 }
-for (const pattern of ["setVazirmatnEnabled", "sessionsByTargetID", "refreshAttachedTargetsLocked", "scheduleFontStatusCheckLocked", "onFontStatus", "fontChunkSize", "evaluateSequenceLocked", "exceptionDetails", "Page.loadEventFired", "evaluateDirectionLocked", "DOMContentLoaded", "onActivationError", "fontStatuses", "recordFontStatusLocked", "font runtime is unavailable"]) {
+for (const pattern of ["setVazirmatnEnabled", "sessionsByTargetID", "refreshAttachedTargetsLocked", "scheduleFontStatusCheckLocked", "onFontStatus", "fontChunkSize", "evaluateSequenceLocked", "exceptionDetails", "Page.loadEventFired", "evaluateDirectionLocked", "onActivationError", "fontStatuses", "recordFontStatusLocked", "font runtime is unavailable", "scheduleActivationWhenReadyLocked", "activateWhenReadyLocked", "document.readyState", "booleanResult"]) {
   if (!controller.includes(pattern)) throw new Error(`Live renderer update contract missing: ${pattern}`);
+}
+if (controller.includes("Page.addScriptToEvaluateOnNewDocument")) {
+  throw new Error("BidiFix must not inject into ChatGPT bootstrap documents");
 }
 for (const asset of ["Vazirmatn-Regular.woff2", "Vazirmatn-OFL.txt"]) {
   if (!build.includes(asset)) throw new Error(`Release build omits font asset: ${asset}`);

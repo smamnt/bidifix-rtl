@@ -34,6 +34,7 @@ final class CDPPipeController {
     private let fontChunkSize = 12_000
     private var fontTransferGeneration: [String: Int] = [:]
     private var fontStatuses: [String: (active: Bool, detail: String)] = [:]
+    private var activationGeneration: [String: Int] = [:]
 
     init(vazirmatnEnabled: Bool = false, fontData: Data? = nil) {
         self.vazirmatnEnabled = vazirmatnEnabled
@@ -88,6 +89,7 @@ final class CDPPipeController {
             sessionsByTargetID.removeAll()
             fontTransferGeneration.removeAll()
             fontStatuses.removeAll()
+            activationGeneration.removeAll()
         }
     }
 
@@ -139,12 +141,13 @@ final class CDPPipeController {
                 if let sessionID = sessionsByTargetID.removeValue(forKey: targetID) {
                     fontTransferGeneration.removeValue(forKey: sessionID)
                     fontStatuses.removeValue(forKey: sessionID)
+                    activationGeneration.removeValue(forKey: sessionID)
                 }
             }
         case "Page.loadEventFired":
             if let sessionID = message["sessionId"] as? String,
                sessionsByTargetID.values.contains(sessionID) {
-                configureFontLocked(sessionID: sessionID)
+                scheduleActivationWhenReadyLocked(sessionID: sessionID)
             }
         default:
             break
@@ -178,7 +181,7 @@ final class CDPPipeController {
             }
             self.sessionsByTargetID[targetID] = sessionID
             self.sendLocked(method: "Page.enable", params: [:], sessionID: sessionID)
-            self.injectLocked(sessionID: sessionID)
+            self.scheduleActivationWhenReadyLocked(sessionID: sessionID)
         }
     }
 
@@ -187,21 +190,50 @@ final class CDPPipeController {
         return components.scheme == "app" && (components.host == "-" || components.host == nil)
     }
 
-    private func injectLocked(sessionID: String) {
-        let source = DirectionScript.source
-        let deferredSource = """
-        if (document.documentElement) {
-          \(source)
-        } else {
-          document.addEventListener("DOMContentLoaded", () => { \(source) }, { once: true });
-        }
+    private func scheduleActivationWhenReadyLocked(sessionID: String) {
+        let generation = (activationGeneration[sessionID] ?? 0) + 1
+        activationGeneration[sessionID] = generation
+        activateWhenReadyLocked(sessionID: sessionID, generation: generation, attemptsRemaining: 160)
+    }
+
+    private func activateWhenReadyLocked(sessionID: String, generation: Int, attemptsRemaining: Int) {
+        guard activationGeneration[sessionID] == generation else { return }
+        let readinessExpression = """
+        document.readyState === "complete" && Boolean(
+          document.querySelector("main,[role='main'],#prompt-textarea,[data-testid*='conversation']")
+        )
         """
         sendLocked(
-            method: "Page.addScriptToEvaluateOnNewDocument",
-            params: ["source": deferredSource],
+            method: "Runtime.evaluate",
+            params: ["expression": readinessExpression, "returnByValue": true, "awaitPromise": false],
             sessionID: sessionID
-        )
-        evaluateDirectionLocked(source, sessionID: sessionID, attemptsRemaining: 8)
+        ) { [weak self] message in
+            guard let self, self.activationGeneration[sessionID] == generation else { return }
+            let ready = self.booleanResult(message) ?? false
+            if ready {
+                DiagnosticLog.shared.write("صفحهٔ اصلی ChatGPT آماده شد؛ تزریق آغاز می‌شود")
+                self.evaluateDirectionLocked(DirectionScript.source, sessionID: sessionID, attemptsRemaining: 8)
+                return
+            }
+            guard attemptsRemaining > 1 else {
+                DiagnosticLog.shared.write("یک صفحهٔ داخلی بدون دست‌کاری رها شد؛ رابط اصلی در آن پیدا نشد")
+                return
+            }
+            self.queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                self?.activateWhenReadyLocked(
+                    sessionID: sessionID,
+                    generation: generation,
+                    attemptsRemaining: attemptsRemaining - 1
+                )
+            }
+        }
+    }
+
+    private func booleanResult(_ message: [String: Any]) -> Bool? {
+        guard javaScriptErrorDetail(message) == nil,
+              let protocolResult = message["result"] as? [String: Any],
+              let remoteObject = protocolResult["result"] as? [String: Any] else { return nil }
+        return remoteObject["value"] as? Bool
     }
 
     private func evaluateDirectionLocked(_ source: String, sessionID: String, attemptsRemaining: Int) {

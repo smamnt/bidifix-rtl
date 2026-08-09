@@ -2,6 +2,13 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.8 — 2026-08-09
+
+- Leave ChatGPT's bootstrap and loading screens untouched.
+- Wait for a complete document and recognizable main ChatGPT surface before injecting direction or font code.
+- Ignore internal page targets that never expose the main interface.
+- Record readiness decisions in the private diagnostic log.
+
 ## 0.5.7 — 2026-08-09
 
 - Mark renderer installation complete only after every direction and font API is available.

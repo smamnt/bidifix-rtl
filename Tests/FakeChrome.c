@@ -31,6 +31,9 @@ int main(void) {
         } else if (strstr(message, "Target.attachToTarget")) {
             snprintf(response, sizeof(response),
                 "{\"id\":%d,\"result\":{\"sessionId\":\"test-session\"}}", id);
+        } else if (strstr(message, "document.readyState")) {
+            snprintf(response, sizeof(response),
+                "{\"id\":%d,\"result\":{\"result\":{\"type\":\"boolean\",\"value\":true}}}", id);
         } else {
             snprintf(response, sizeof(response), "{\"id\":%d,\"result\":{}}", id);
         }

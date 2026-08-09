@@ -22,6 +22,7 @@ swiftc -parse-as-library -O -target "$TEST_ARCH-apple-macos14.0" \
   -module-cache-path /private/tmp/bidifix-test-module-cache \
   -import-objc-header "$PROJECT_DIR/Native/PipeLauncher.h" \
   "$PROJECT_DIR/Sources/DirectionScript.swift" \
+  "$PROJECT_DIR/Sources/DiagnosticLog.swift" \
   "$PROJECT_DIR/Sources/CDPPipeController.swift" \
   "$PROJECT_DIR/Tests/PipeIntegrationTest.swift" \
   "$TEST_DIR/PipeLauncher.o" \
