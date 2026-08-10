@@ -2,6 +2,13 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.11 — 2026-08-10
+
+- Enforce a single running BidiFix instance and terminate stale older instances before activation.
+- Add a cross-process file lock to prevent two versions from controlling ChatGPT simultaneously.
+- Stop automatic recovery after a private-pipe closure; require an explicit manual restart instead of entering a restart loop.
+- Remove force-termination of ChatGPT and abort safely if graceful shutdown does not complete.
+
 ## 0.5.10 — 2026-08-10
 
 - Warm-launch ChatGPT normally before the first pipe-managed restart so account services can initialize.

@@ -15,7 +15,6 @@ const requiredAppPatterns = [
   "connectionMonitorTick",
   "attemptAutomaticConnection",
   "automaticRecoveryHistory",
-  "forceTerminate()",
   "نسخهٔ نصب‌شده",
   "localizedVersion",
   "openChatGPTNormallyThenReconnect",
@@ -43,6 +42,9 @@ if (!appDelegate.includes("automaticRecoveryHistory.count < 3") || !appDelegate.
 }
 if (!appDelegate.includes("NSWorkspace.shared.openApplication")) {
   throw new Error("A cold ChatGPT start must be warmed through LaunchServices before pipe relaunch");
+}
+if (appDelegate.includes("forceTerminate()")) {
+  throw new Error("BidiFix must not force-terminate ChatGPT");
 }
 
 console.log("Automatic activation regressions: OK");
