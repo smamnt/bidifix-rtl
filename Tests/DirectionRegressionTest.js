@@ -5,7 +5,19 @@ const match = swiftSource.match(/#\"\"\"\n([\s\S]*?)\n\"\"\"#/);
 if (!match) throw new Error("Injected script not found");
 const injectedSource = match[1];
 
-class FakeElement {}
+class FakeElement {
+  constructor(text = "") {
+    this.innerText = text;
+    this.textContent = text;
+    this.children = [];
+    this.parentElement = null;
+    this.attributes = {};
+  }
+  querySelectorAll() { return []; }
+  closest() { return null; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  removeAttribute(name) { delete this.attributes[name]; }
+}
 global.Element = FakeElement;
 global.HTMLElement = FakeElement;
 global.MutationObserver = class { observe() {} };
@@ -25,9 +37,11 @@ new Function(injectedSource)();
 const directionFor = window.__bidiFixDirectionForTest;
 const textFor = window.__bidiFixTextForTest;
 const refreshBurst = window.__bidiFixRefreshBurst;
+const applyApprovalCards = window.__bidiFixApplyApprovalCardsForTest;
 if (typeof directionFor !== "function") throw new Error("Direction test hook missing");
 if (typeof textFor !== "function") throw new Error("Editor text test hook missing");
 if (typeof refreshBurst !== "function") throw new Error("Startup refresh burst hook missing");
+if (typeof applyApprovalCards !== "function") throw new Error("Approval-card test hook missing");
 
 const cases = [
   ["ChatGPT لطفاً این کار را ادامه بده", "rtl"],
@@ -65,6 +79,29 @@ if (capturedStyle.textContent.includes("unicode-bidi: plaintext")) {
 }
 for (const selector of ["[role='dialog']", "[role='alertdialog']", "[data-testid*='approval']", "[data-testid*='permission']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Approval selector missing: ${selector}`);
+}
+for (const approvalPattern of ["APPROVAL_ACTION_PATTERN", "approvalCardFor", "applyApprovalCards", "actionCount >= 2", "hasTextBearingChild"]) {
+  if (!injectedSource.includes(approvalPattern)) throw new Error(`Current approval-card detection missing: ${approvalPattern}`);
+}
+
+const body = new FakeElement("می‌توانم این فرمان را اجرا کنم؟");
+const header = new FakeElement("Ask permission");
+const deny = new FakeElement("Deny");
+const allow = new FakeElement("Allow once");
+const actionRow = new FakeElement("Deny Allow once");
+const card = new FakeElement("Ask permission می‌توانم این فرمان را اجرا کنم؟ Deny Allow once");
+deny.parentElement = actionRow;
+allow.parentElement = actionRow;
+actionRow.parentElement = card;
+card.children = [header, body, actionRow];
+actionRow.children = [deny, allow];
+card.querySelectorAll = selector => selector === "button" ? [deny, allow] : [header, body, deny, allow];
+actionRow.querySelectorAll = selector => selector === "button" ? [deny, allow] : [deny, allow];
+document.querySelectorAll = selector => selector === "button" ? [deny, allow] : [];
+applyApprovalCards();
+if (body.attributes.dir !== "rtl") throw new Error("Persian approval text was not made RTL");
+if (header.attributes.dir !== "ltr" || allow.attributes.dir !== "ltr" || deny.attributes.dir !== "ltr") {
+  throw new Error("English approval controls must remain LTR");
 }
 for (const selector of ["#prompt-textarea", ".ProseMirror", "[data-lexical-editor='true']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Composer selector missing: ${selector}`);

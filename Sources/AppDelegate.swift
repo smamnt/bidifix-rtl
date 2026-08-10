@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var loginItemMenuItem: NSMenuItem!
     private var vazirmatnMenuItem: NSMenuItem!
     private var controller: CDPPipeController?
+    private var connectionMonitor: Timer?
+    private var automaticRecoveryHistory: [Date] = []
     private var active = false
     private var relaunchInProgress = false
     private let firstRunPromptKey = "BidiFixDidAskAboutLaunchAtLogin"
@@ -18,15 +20,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: [vazirmatnEnabledKey: true])
-        DiagnosticLog.shared.write("BidiFix شروع شد؛ وزیرمتن: \(isVazirmatnEnabled ? "روشن" : "خاموش")")
+        DiagnosticLog.shared.write("BidiFix نسخهٔ \(localizedVersion) شروع شد؛ وزیرمتن: \(isVazirmatnEnabled ? "روشن" : "خاموش")")
         setupMenu()
         monitorChatGPTLaunches()
+        startConnectionMonitor()
         offerLaunchAtLoginOnce()
         startSafely()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
+        connectionMonitor?.invalidate()
         controller?.close()
     }
 
@@ -65,6 +69,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         privacy.isEnabled = false
         menu.addItem(privacy)
 
+        let version = NSMenuItem(title: "نسخهٔ نصب‌شده: \(localizedVersion)", action: nil, keyEquivalent: "")
+        version.isEnabled = false
+        menu.addItem(version)
+
         let showLogs = NSMenuItem(title: "نمایش گزارش خطاها…", action: #selector(showDiagnosticLog), keyEquivalent: "")
         showLogs.target = self
         menu.addItem(showLogs)
@@ -94,6 +102,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             name: NSWorkspace.didLaunchApplicationNotification,
             object: nil
         )
+    }
+
+    private var localizedVersion: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "نامشخص"
+        let digits = ["0": "۰", "1": "۱", "2": "۲", "3": "۳", "4": "۴", "5": "۵", "6": "۶", "7": "۷", "8": "۸", "9": "۹"]
+        return version.reduce(into: "") { result, character in
+            result += digits[String(character)] ?? String(character)
+        }
+    }
+
+    private func startConnectionMonitor() {
+        connectionMonitor?.invalidate()
+        connectionMonitor = Timer.scheduledTimer(
+            timeInterval: 1.5,
+            target: self,
+            selector: #selector(connectionMonitorTick),
+            userInfo: nil,
+            repeats: true
+        )
+        RunLoop.main.add(connectionMonitor!, forMode: .common)
+        DiagnosticLog.shared.write("پایش دوره‌ای اتصال ChatGPT فعال شد")
+    }
+
+    @objc private func connectionMonitorTick() {
+        guard controller == nil, !relaunchInProgress,
+              SMAppService.mainApp.status == .enabled else { return }
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: chatGPTBundleID)
+        guard !running.isEmpty else { return }
+        attemptAutomaticConnection(to: running, reason: "پردازش ChatGPT بدون Pipe شناسایی شد")
+    }
+
+    private func attemptAutomaticConnection(to applications: [NSRunningApplication], reason: String) {
+        let cutoff = Date().addingTimeInterval(-300)
+        automaticRecoveryHistory = automaticRecoveryHistory.filter { $0 >= cutoff }
+        guard automaticRecoveryHistory.count < 3 else {
+            DiagnosticLog.shared.write("بازیابی خودکار متوقف شد؛ سه تلاش در پنج دقیقه انجام شده است")
+            setStatus("اتصال ناپایدار؛ راه‌اندازی دوباره را بزنید", isActive: false)
+            return
+        }
+        automaticRecoveryHistory.append(Date())
+        DiagnosticLog.shared.write("بازیابی خودکار: \(reason)")
+        terminateThenLaunch(applications)
     }
 
     private func offerLaunchAtLoginOnce() {
@@ -193,11 +243,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: chatGPTBundleID)
         if running.isEmpty {
+            DiagnosticLog.shared.write("ChatGPT هنوز اجرا نشده؛ BidiFix در حالت انتظار است")
             setStatus("منتظر اجرای ChatGPT…", isActive: false)
             return
         }
 
         if SMAppService.mainApp.status == .enabled {
+            DiagnosticLog.shared.write("ChatGPT از قبل باز است؛ راه‌اندازی مجدد امن آغاز می‌شود")
             terminateThenLaunch(running)
             return
         }
@@ -220,13 +272,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !relaunchInProgress else { return }
         relaunchInProgress = true
         setStatus("در حال بستن ChatGPT…")
+        DiagnosticLog.shared.write("درخواست بستن \(applications.count) پردازش اصلی ChatGPT ارسال شد")
         applications.forEach { $0.terminate() }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            let deadline = Date().addingTimeInterval(12)
+            var deadline = Date().addingTimeInterval(10)
             while Date() < deadline {
                 if NSRunningApplication.runningApplications(withBundleIdentifier: self.chatGPTBundleID).isEmpty { break }
                 Thread.sleep(forTimeInterval: 0.25)
+            }
+            var remaining = NSRunningApplication.runningApplications(withBundleIdentifier: self.chatGPTBundleID)
+            if !remaining.isEmpty {
+                DiagnosticLog.shared.write("خروج عادی ChatGPT کامل نشد؛ خروج اجباری امن درخواست شد")
+                remaining.forEach { $0.forceTerminate() }
+                deadline = Date().addingTimeInterval(5)
+                while Date() < deadline {
+                    if NSRunningApplication.runningApplications(withBundleIdentifier: self.chatGPTBundleID).isEmpty { break }
+                    Thread.sleep(forTimeInterval: 0.25)
+                }
+                remaining = NSRunningApplication.runningApplications(withBundleIdentifier: self.chatGPTBundleID)
+            }
+            guard remaining.isEmpty else {
+                DiagnosticLog.shared.write("خطا: پردازش قبلی ChatGPT بسته نشد؛ برای جلوگیری از اجرای بدون Pipe، راه‌اندازی لغو شد")
+                DispatchQueue.main.async {
+                    self.relaunchInProgress = false
+                    self.setStatus("بستن ChatGPT ناموفق بود؛ دوباره تلاش کنید", isActive: false)
+                }
+                return
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.launchWithPrivatePipe() }
         }
@@ -322,7 +394,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak application] in
             guard let self, let application, !application.isTerminated,
                   self.controller == nil, !self.relaunchInProgress else { return }
-            self.terminateThenLaunch([application])
+            DiagnosticLog.shared.write("رویداد اجرای ChatGPT دریافت شد")
+            if SMAppService.mainApp.status == .enabled {
+                self.attemptAutomaticConnection(to: [application], reason: "رویداد اجرای برنامه دریافت شد")
+            } else {
+                self.terminateThenLaunch([application])
+            }
         }
     }
     @objc private func restartChatGPT() {

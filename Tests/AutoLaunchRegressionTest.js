@@ -10,7 +10,14 @@ const requiredAppPatterns = [
   "application.bundleIdentifier == chatGPTBundleID",
   "منتظر اجرای ChatGPT",
   "offerLaunchAtLoginOnce()",
-  "toggleLaunchAtLogin"
+  "toggleLaunchAtLogin",
+  "startConnectionMonitor()",
+  "connectionMonitorTick",
+  "attemptAutomaticConnection",
+  "automaticRecoveryHistory",
+  "forceTerminate()",
+  "نسخهٔ نصب‌شده",
+  "localizedVersion"
 ];
 
 for (const pattern of requiredAppPatterns) {
@@ -24,6 +31,10 @@ if (!buildScript.includes("-framework ServiceManagement")) {
 const emptyLaunchBranch = /if running\.isEmpty \{[\s\S]*?منتظر اجرای ChatGPT[\s\S]*?return[\s\S]*?\}/;
 if (!emptyLaunchBranch.test(appDelegate)) {
   throw new Error("Login launch must wait instead of opening ChatGPT automatically");
+}
+
+if (!appDelegate.includes("automaticRecoveryHistory.count < 3") || !appDelegate.includes("addingTimeInterval(-300)")) {
+  throw new Error("Automatic pipe recovery must remain bounded");
 }
 
 console.log("Automatic activation regressions: OK");

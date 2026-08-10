@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.8";
+  const VERSION = "0.5.9";
   const installationComplete =
     typeof window.__bidiFixRefreshBurst === "function" &&
     typeof window.__bidiFixSetFont === "function" &&
@@ -51,6 +51,7 @@ enum DirectionScript {
   ].join(",");
   const BLOCKS = "p,ol,ul,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,button,label,[role='button'],[role='heading'],[role='alert'],.whitespace-pre-wrap";
   const DOCUMENT_BLOCKS = "p,ol,ul,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,.whitespace-pre-wrap";
+  const APPROVAL_ACTION_PATTERN = /^(allow|deny|approve|reject|continue|run|اجازه|تأیید|رد)/i;
 
   const css = `
     [${ATTR}="rtl"] { direction: rtl !important; text-align: right !important; unicode-bidi: isolate !important; }
@@ -257,6 +258,34 @@ enum DirectionScript {
     }
   }
 
+  function approvalCardFor(button) {
+    let candidate = button?.parentElement || null;
+    for (let depth = 0; candidate && depth < 9; depth += 1, candidate = candidate.parentElement) {
+      const actionCount = Array.from(candidate.querySelectorAll("button")).filter(item =>
+        APPROVAL_ACTION_PATTERN.test(textFor(item).trim())
+      ).length;
+      const hasRTLText = firstRTLPattern.test(textFor(candidate));
+      if (actionCount >= 2 && hasRTLText) return candidate;
+    }
+    return null;
+  }
+
+  function applyApprovalCards() {
+    const cards = new Set();
+    document.querySelectorAll("button").forEach(button => {
+      if (!APPROVAL_ACTION_PATTERN.test(textFor(button).trim())) return;
+      const card = approvalCardFor(button);
+      if (card) cards.add(card);
+    });
+    cards.forEach(card => {
+      card.querySelectorAll("p,li,blockquote,h1,h2,h3,h4,h5,h6,label,button,div,span").forEach(element => {
+        if (!(element instanceof HTMLElement) || codeLike(element)) return;
+        const hasTextBearingChild = Array.from(element.children).some(child => textFor(child).trim().length > 0);
+        if (!hasTextBearingChild) apply(element);
+      });
+    });
+  }
+
   function inDirectionScope(element) {
     return Boolean(element.closest(`${CONTENT_AREAS},${DOCUMENT_AREAS},${ROOTS}`));
   }
@@ -300,6 +329,7 @@ enum DirectionScript {
       area.querySelectorAll(DOCUMENT_BLOCKS).forEach(apply);
     });
     document.querySelectorAll(EDITORS).forEach(applyEditor);
+    applyApprovalCards();
   }
 
   let burstGeneration = 0;
@@ -375,6 +405,7 @@ enum DirectionScript {
   window.__bidiFixFontStatus = fontStatus;
   window.__bidiFixDirectionForTest = directionFor;
   window.__bidiFixTextForTest = textFor;
+  window.__bidiFixApplyApprovalCardsForTest = applyApprovalCards;
   window.__bidiFixRenderInterval = window.setInterval?.(() => {
     if (!document.hidden) refresh();
   }, 750);

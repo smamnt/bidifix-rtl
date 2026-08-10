@@ -2,6 +2,14 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.9 — 2026-08-10
+
+- Add a periodic connection monitor so a ChatGPT launch cannot be missed by a one-shot macOS notification.
+- Recover a closed private pipe automatically with a bounded restart policy.
+- Refuse to launch a second uninstrumented ChatGPT instance if the previous process did not close.
+- Display the actual installed BidiFix version in Persian digits inside the menu.
+- Detect current approval cards from their Allow/Deny actions and apply direction to Persian leaf text.
+
 ## 0.5.8 — 2026-08-09
 
 - Leave ChatGPT's bootstrap and loading screens untouched.
