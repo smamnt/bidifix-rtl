@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: CDPPipeController?
     private var connectionMonitor: Timer?
     private var automaticRecoveryHistory: [Date] = []
+    private var connectionCandidateSince: Date?
+    private var manualConnectionPending = false
     private var active = false
     private var relaunchInProgress = false
     private let firstRunPromptKey = "BidiFixDidAskAboutLaunchAtLogin"
@@ -127,10 +129,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func connectionMonitorTick() {
         guard controller == nil, !relaunchInProgress,
-              SMAppService.mainApp.status == .enabled else { return }
+              (SMAppService.mainApp.status == .enabled || manualConnectionPending) else { return }
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: chatGPTBundleID)
-        guard !running.isEmpty else { return }
+        guard !running.isEmpty else {
+            connectionCandidateSince = nil
+            return
+        }
+        guard let firstSeen = connectionCandidateSince else {
+            connectionCandidateSince = Date()
+            setStatus("در حال آماده‌شدن ChatGPT…", isActive: false)
+            DiagnosticLog.shared.write("ChatGPT شناسایی شد؛ شش ثانیه برای آماده‌شدن سرویس‌های داخلی صبر می‌کنیم")
+            return
+        }
+        guard Date().timeIntervalSince(firstSeen) >= 6 else { return }
+        connectionCandidateSince = nil
+        manualConnectionPending = false
         attemptAutomaticConnection(to: running, reason: "پردازش ChatGPT بدون Pipe شناسایی شد")
+    }
+
+    private func openChatGPTNormallyThenReconnect() {
+        manualConnectionPending = true
+        connectionCandidateSince = nil
+        setStatus("در حال آماده‌سازی ChatGPT…", isActive: false)
+        DiagnosticLog.shared.write("برای آماده‌سازی سرویس‌ها، ابتدا اجرای عادی ChatGPT درخواست شد")
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.openApplication(at: chatGPTAppURL, configuration: configuration) { _, error in
+            if let error {
+                DiagnosticLog.shared.write("اجرای عادی ChatGPT ناموفق بود: \(error.localizedDescription)")
+                self.setStatus("اجرای ChatGPT ناموفق بود", isActive: false)
+            }
+        }
     }
 
     private func attemptAutomaticConnection(to applications: [NSRunningApplication], reason: String) {
@@ -249,8 +278,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if SMAppService.mainApp.status == .enabled {
-            DiagnosticLog.shared.write("ChatGPT از قبل باز است؛ راه‌اندازی مجدد امن آغاز می‌شود")
-            terminateThenLaunch(running)
+            DiagnosticLog.shared.write("ChatGPT از قبل باز است؛ پس از پایدارشدن به Pipe منتقل می‌شود")
+            connectionCandidateSince = Date()
+            setStatus("در حال آماده‌شدن ChatGPT…", isActive: false)
             return
         }
 
@@ -300,7 +330,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 return
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.launchWithPrivatePipe() }
+            DiagnosticLog.shared.write("پردازش قبلی بسته شد؛ دو ثانیه برای آزادشدن سرویس‌های کمکی صبر می‌کنیم")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { self.launchWithPrivatePipe() }
         }
     }
 
@@ -341,6 +372,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DiagnosticLog.shared.write("خطای ارتباط خصوصی: \(error.localizedDescription)")
             DispatchQueue.main.async {
                 self?.controller = nil
+                self?.manualConnectionPending = true
+                self?.connectionCandidateSince = nil
                 self?.setStatus("منتظر اجرای دوبارهٔ ChatGPT…", isActive: false)
             }
             NSLog("BidiFix pipe error: \(error.localizedDescription)")
@@ -391,20 +424,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               controller == nil,
               !relaunchInProgress else { return }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak application] in
-            guard let self, let application, !application.isTerminated,
-                  self.controller == nil, !self.relaunchInProgress else { return }
-            DiagnosticLog.shared.write("رویداد اجرای ChatGPT دریافت شد")
-            if SMAppService.mainApp.status == .enabled {
-                self.attemptAutomaticConnection(to: [application], reason: "رویداد اجرای برنامه دریافت شد")
-            } else {
-                self.terminateThenLaunch([application])
-            }
-        }
+        manualConnectionPending = true
+        connectionCandidateSince = nil
+        DiagnosticLog.shared.write("رویداد اجرای ChatGPT دریافت شد؛ اتصال پس از پایدارشدن انجام می‌شود")
+        setStatus("در حال آماده‌شدن ChatGPT…", isActive: false)
     }
     @objc private func restartChatGPT() {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: chatGPTBundleID)
-        running.isEmpty ? launchWithPrivatePipe() : terminateThenLaunch(running)
+        running.isEmpty ? openChatGPTNormallyThenReconnect() : terminateThenLaunch(running)
     }
     @objc private func showDiagnosticLog() {
         DiagnosticLog.shared.ensureFileExists()

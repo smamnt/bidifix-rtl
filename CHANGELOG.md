@@ -2,6 +2,14 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.10 — 2026-08-10
+
+- Warm-launch ChatGPT normally before the first pipe-managed restart so account services can initialize.
+- Debounce detected ChatGPT launches for six seconds instead of terminating the bootstrap process immediately.
+- Allow helper services two seconds to release profile resources after ChatGPT exits.
+- Select exactly one visible, full-size primary renderer and ignore auxiliary internal surfaces.
+- Wait until the composer is present and visible loading indicators are gone before applying RTL or Vazirmatn.
+
 ## 0.5.9 — 2026-08-10
 
 - Add a periodic connection monitor so a ChatGPT launch cannot be missed by a one-shot macOS notification.

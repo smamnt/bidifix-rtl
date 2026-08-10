@@ -27,10 +27,11 @@ int main(void) {
         char response[2048];
         if (strstr(message, "Target.getTargets")) {
             snprintf(response, sizeof(response),
-                "{\"id\":%d,\"result\":{\"targetInfos\":[{\"targetId\":\"test-page\",\"type\":\"page\",\"url\":\"app://-/index.html\"},{\"targetId\":\"untrusted-browser-tab\",\"type\":\"page\",\"url\":\"https://example.test\"}]}}", id);
+                "{\"id\":%d,\"result\":{\"targetInfos\":[{\"targetId\":\"test-page\",\"type\":\"page\",\"url\":\"app://-/index.html\"},{\"targetId\":\"aux-page\",\"type\":\"page\",\"url\":\"app://-/aux.html\"},{\"targetId\":\"untrusted-browser-tab\",\"type\":\"page\",\"url\":\"https://example.test\"}]}}", id);
         } else if (strstr(message, "Target.attachToTarget")) {
             snprintf(response, sizeof(response),
-                "{\"id\":%d,\"result\":{\"sessionId\":\"test-session\"}}", id);
+                "{\"id\":%d,\"result\":{\"sessionId\":\"%s\"}}", id,
+                strstr(message, "aux-page") ? "aux-session" : "test-session");
         } else if (strstr(message, "document.readyState")) {
             snprintf(response, sizeof(response),
                 "{\"id\":%d,\"result\":{\"result\":{\"type\":\"boolean\",\"value\":true}}}", id);

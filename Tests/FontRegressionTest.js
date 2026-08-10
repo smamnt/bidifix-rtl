@@ -20,6 +20,9 @@ for (const pattern of ["BidiFixUseVazirmatn", "toggleVazirmatn", "استفاده
 for (const pattern of ["setVazirmatnEnabled", "sessionsByTargetID", "refreshAttachedTargetsLocked", "scheduleFontStatusCheckLocked", "onFontStatus", "fontChunkSize", "evaluateSequenceLocked", "exceptionDetails", "Page.loadEventFired", "evaluateDirectionLocked", "onActivationError", "fontStatuses", "recordFontStatusLocked", "font runtime is unavailable", "scheduleActivationWhenReadyLocked", "activateWhenReadyLocked", "document.readyState", "booleanResult"]) {
   if (!controller.includes(pattern)) throw new Error(`Live renderer update contract missing: ${pattern}`);
 }
+for (const pattern of ["primarySessionID", "injectedSessions", "document.visibilityState", "window.innerWidth >= 700", "#prompt-textarea", "getClientRects", "animate-pulse"]) {
+  if (!controller.includes(pattern)) throw new Error(`Primary renderer readiness contract missing: ${pattern}`);
+}
 if (controller.includes("Page.addScriptToEvaluateOnNewDocument")) {
   throw new Error("BidiFix must not inject into ChatGPT bootstrap documents");
 }

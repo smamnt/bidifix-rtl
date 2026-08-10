@@ -17,7 +17,12 @@ const requiredAppPatterns = [
   "automaticRecoveryHistory",
   "forceTerminate()",
   "نسخهٔ نصب‌شده",
-  "localizedVersion"
+  "localizedVersion",
+  "openChatGPTNormallyThenReconnect",
+  "connectionCandidateSince",
+  "timeIntervalSince(firstSeen) >= 6",
+  "timeInterval: 1.5",
+  "deadline: .now() + 2.0"
 ];
 
 for (const pattern of requiredAppPatterns) {
@@ -35,6 +40,9 @@ if (!emptyLaunchBranch.test(appDelegate)) {
 
 if (!appDelegate.includes("automaticRecoveryHistory.count < 3") || !appDelegate.includes("addingTimeInterval(-300)")) {
   throw new Error("Automatic pipe recovery must remain bounded");
+}
+if (!appDelegate.includes("NSWorkspace.shared.openApplication")) {
+  throw new Error("A cold ChatGPT start must be warmed through LaunchServices before pipe relaunch");
 }
 
 console.log("Automatic activation regressions: OK");

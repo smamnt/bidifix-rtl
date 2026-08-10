@@ -35,6 +35,8 @@ final class CDPPipeController {
     private var fontTransferGeneration: [String: Int] = [:]
     private var fontStatuses: [String: (active: Bool, detail: String)] = [:]
     private var activationGeneration: [String: Int] = [:]
+    private var injectedSessions = Set<String>()
+    private var primarySessionID: String?
 
     init(vazirmatnEnabled: Bool = false, fontData: Data? = nil) {
         self.vazirmatnEnabled = vazirmatnEnabled
@@ -90,6 +92,8 @@ final class CDPPipeController {
             fontTransferGeneration.removeAll()
             fontStatuses.removeAll()
             activationGeneration.removeAll()
+            injectedSessions.removeAll()
+            primarySessionID = nil
         }
     }
 
@@ -142,6 +146,11 @@ final class CDPPipeController {
                     fontTransferGeneration.removeValue(forKey: sessionID)
                     fontStatuses.removeValue(forKey: sessionID)
                     activationGeneration.removeValue(forKey: sessionID)
+                    injectedSessions.remove(sessionID)
+                    if primarySessionID == sessionID {
+                        primarySessionID = nil
+                        sessionsByTargetID.values.forEach { scheduleActivationWhenReadyLocked(sessionID: $0) }
+                    }
                 }
             }
         case "Page.loadEventFired":
@@ -191,6 +200,7 @@ final class CDPPipeController {
     }
 
     private func scheduleActivationWhenReadyLocked(sessionID: String) {
+        guard primarySessionID == nil || primarySessionID == sessionID else { return }
         let generation = (activationGeneration[sessionID] ?? 0) + 1
         activationGeneration[sessionID] = generation
         activateWhenReadyLocked(sessionID: sessionID, generation: generation, attemptsRemaining: 160)
@@ -198,10 +208,19 @@ final class CDPPipeController {
 
     private func activateWhenReadyLocked(sessionID: String, generation: Int, attemptsRemaining: Int) {
         guard activationGeneration[sessionID] == generation else { return }
+        guard primarySessionID == nil || primarySessionID == sessionID else { return }
         let readinessExpression = """
-        document.readyState === "complete" && Boolean(
-          document.querySelector("main,[role='main'],#prompt-textarea,[data-testid*='conversation']")
-        )
+        (() => {
+          const composer = document.querySelector("#prompt-textarea,[contenteditable='true'][role='textbox'],textarea");
+          const main = document.querySelector("main,[role='main']");
+          const loading = Array.from(document.querySelectorAll(
+            "[aria-busy='true'],[data-loading='true'],[data-testid*='skeleton'],[class*='skeleton'],[class*='animate-pulse']"
+          )).some(element => element.getClientRects().length > 0);
+          return document.readyState === "complete" &&
+            document.visibilityState === "visible" &&
+            window.innerWidth >= 700 && window.innerHeight >= 450 &&
+            Boolean(main && composer) && !loading;
+        })()
         """
         sendLocked(
             method: "Runtime.evaluate",
@@ -211,6 +230,9 @@ final class CDPPipeController {
             guard let self, self.activationGeneration[sessionID] == generation else { return }
             let ready = self.booleanResult(message) ?? false
             if ready {
+                guard self.primarySessionID == nil || self.primarySessionID == sessionID else { return }
+                self.primarySessionID = sessionID
+                self.injectedSessions.insert(sessionID)
                 DiagnosticLog.shared.write("صفحهٔ اصلی ChatGPT آماده شد؛ تزریق آغاز می‌شود")
                 self.evaluateDirectionLocked(DirectionScript.source, sessionID: sessionID, attemptsRemaining: 8)
                 return
@@ -245,6 +267,10 @@ final class CDPPipeController {
             guard let self else { return }
             if let detail = self.javaScriptErrorDetail(message) {
                 guard attemptsRemaining > 1 else {
+                    if self.primarySessionID == sessionID {
+                        self.primarySessionID = nil
+                        self.injectedSessions.remove(sessionID)
+                    }
                     self.onActivationError?(detail)
                     return
                 }
@@ -260,6 +286,7 @@ final class CDPPipeController {
     }
 
     private func configureFontLocked(sessionID: String, attemptsRemaining: Int = 8) {
+        guard injectedSessions.contains(sessionID) else { return }
         let generation = (fontTransferGeneration[sessionID] ?? 0) + 1
         fontTransferGeneration[sessionID] = generation
         guard vazirmatnEnabled else {
@@ -407,7 +434,7 @@ final class CDPPipeController {
 
     private func refreshAttachedTargetsLocked() {
         let expression = "window.__bidiFixRefreshBurst?.();"
-        sessionsByTargetID.values.forEach { sessionID in
+        injectedSessions.forEach { sessionID in
             sendLocked(
                 method: "Runtime.evaluate",
                 params: ["expression": expression, "returnByValue": true, "awaitPromise": false],
