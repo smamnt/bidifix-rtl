@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.15";
+  const VERSION = "0.5.16";
   const installationComplete =
     typeof window.__bidiFixRefreshBurst === "function" &&
     typeof window.__bidiFixSetFont === "function" &&
@@ -13,8 +13,6 @@ enum DirectionScript {
     typeof window.__bidiFixAppendFontChunk === "function" &&
     typeof window.__bidiFixFinishFontTransfer === "function";
   if (window.__bidiFixVersion === VERSION && installationComplete) {
-    if (typeof window.__bidiFixRefreshBurst === "function") window.__bidiFixRefreshBurst();
-    else window.__bidiFixRefresh?.();
     return "already-installed";
   }
   window.__bidiFixObserver?.disconnect?.();
@@ -60,15 +58,9 @@ enum DirectionScript {
     "[role='document']",
     "[data-testid*='artifact']",
     "[data-testid*='file-preview']",
-    "[data-testid*='markdown-preview']",
-    "[class*='artifact']",
-    "[class*='file-preview']",
-    "[class*='markdown-preview']",
-    "[class*='markdown']",
-    "[class*='prose']"
+    "[data-testid*='markdown-preview']"
   ].join(",");
   const BLOCKS = "p,ol,ul,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,button,label,[role='button'],[role='heading'],[role='alert'],.whitespace-pre-wrap";
-  const DOCUMENT_BLOCKS = "p,ol,ul,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,.whitespace-pre-wrap";
   const APPROVAL_ACTION_PATTERN = /^(allow|deny|approve|reject|continue|run|اجازه|تأیید|رد)/i;
 
   const css = `
@@ -176,7 +168,6 @@ enum DirectionScript {
       document.documentElement.setAttribute(FONT_ATTR, "vazirmatn");
       window.__bidiFixVazirmatnEnabled = true;
       window.__bidiFixFontError = null;
-      window.__bidiFixRefreshBurst?.();
     }).catch(error => {
       if (window.__bidiFixFontRequest !== request) return;
       document.documentElement.removeAttribute(FONT_ATTR);
@@ -335,29 +326,23 @@ enum DirectionScript {
   function refresh() {
     ensureStyle();
     diagnostics.refreshCount += 1;
+    diagnostics.stage = "refresh-collecting";
     const collectionStartedAt = performance.now();
     const generation = ++refreshWorkGeneration;
-    const candidates = new Set();
-    document.querySelectorAll(ROOTS).forEach(root => {
-      root.querySelectorAll(BLOCKS).forEach(block => candidates.add(block));
-    });
-    document.querySelectorAll(CONTENT_AREAS).forEach(area => {
-      area.querySelectorAll(BLOCKS).forEach(block => candidates.add(block));
-    });
-    document.querySelectorAll(DOCUMENT_AREAS).forEach(area => {
-      if (area.matches(DOCUMENT_BLOCKS)) candidates.add(area);
-      area.querySelectorAll(DOCUMENT_BLOCKS).forEach(block => candidates.add(block));
-    });
+    const elements = Array.from(document.querySelectorAll(BLOCKS));
     document.querySelectorAll(EDITORS).forEach(applyEditor);
-    const elements = Array.from(candidates);
     diagnostics.lastCandidateCount = elements.length;
     diagnostics.lastCollectionMs = Math.round((performance.now() - collectionStartedAt) * 10) / 10;
+    diagnostics.stage = "refresh-batching";
     let index = 0;
     const processBatch = () => {
       if (generation !== refreshWorkGeneration) return;
       const batchStartedAt = performance.now();
       const end = Math.min(index + 32, elements.length);
-      while (index < end) apply(elements[index++]);
+      while (index < end) {
+        const element = elements[index++];
+        if (inDirectionScope(element)) apply(element);
+      }
       diagnostics.batchCount += 1;
       diagnostics.maxBatchMs = Math.max(
         diagnostics.maxBatchMs,
@@ -367,6 +352,7 @@ enum DirectionScript {
         setTimeout(processBatch, 16);
       } else {
         applyApprovalCards();
+        diagnostics.stage = "direction-running";
       }
     };
     setTimeout(processBatch, 0);
@@ -382,7 +368,6 @@ enum DirectionScript {
 
   function startDirectionRuntime() {
     if (window.__bidiFixRuntimeStarted) {
-      refreshBurst();
       return window.__bidiFixDiagnosticsSnapshot();
     }
     const eventController = new AbortController();
@@ -424,7 +409,6 @@ enum DirectionScript {
     window.__bidiFixRuntimeStarted = true;
     diagnostics.stage = "direction-running";
     diagnostics.runtimeStartedAt = Date.now();
-    refreshBurst();
     return window.__bidiFixDiagnosticsSnapshot();
   }
 
@@ -448,7 +432,7 @@ enum DirectionScript {
 """#
 
     static func fontConfigurationSource(enabled: Bool) -> String {
-        "window.__bidiFixSetFont?.(\(enabled ? "true" : "false"), \"\"); window.__bidiFixRefreshBurst?.();"
+        "window.__bidiFixSetFont?.(\(enabled ? "true" : "false"), \"\");"
     }
 
     static func javascriptString(_ value: String) -> String {

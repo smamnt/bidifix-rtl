@@ -40,6 +40,7 @@ final class CDPPipeController {
     private var readinessLastLogAt: [String: Date] = [:]
     private var directionStartedSessions = Set<String>()
     private var diagnosticPollCounts: [String: Int] = [:]
+    private var initialRefreshSessions = Set<String>()
     private var injectedSessions = Set<String>()
     private var primarySessionID: String?
     private let startupGraceSeconds: TimeInterval
@@ -111,6 +112,7 @@ final class CDPPipeController {
             readinessLastLogAt.removeAll()
             directionStartedSessions.removeAll()
             diagnosticPollCounts.removeAll()
+            initialRefreshSessions.removeAll()
             injectedSessions.removeAll()
             primarySessionID = nil
         }
@@ -170,6 +172,7 @@ final class CDPPipeController {
                     readinessLastLogAt.removeValue(forKey: sessionID)
                     directionStartedSessions.remove(sessionID)
                     diagnosticPollCounts.removeValue(forKey: sessionID)
+                    initialRefreshSessions.remove(sessionID)
                     injectedSessions.remove(sessionID)
                     if primarySessionID == sessionID {
                         primarySessionID = nil
@@ -514,9 +517,23 @@ final class CDPPipeController {
             } else {
                 DiagnosticLog.shared.write("Heartbeat رابط #\(poll) پس از \(elapsed) میلی‌ثانیه بدون جزئیات برگشت")
             }
+            if poll == 1 {
+                self.triggerInitialRefreshLocked(sessionID: sessionID)
+            }
             self.queue.asyncAfter(deadline: .now() + 2) { [weak self] in
                 self?.pollDiagnosticsLocked(sessionID: sessionID)
             }
+        }
+    }
+
+    private func triggerInitialRefreshLocked(sessionID: String) {
+        guard directionStartedSessions.contains(sessionID), !initialRefreshSessions.contains(sessionID) else { return }
+        initialRefreshSessions.insert(sessionID)
+        let startedAt = Date()
+        DiagnosticLog.shared.write("اسکن اولیهٔ امن پس از Heartbeat سالم زمان‌بندی شد")
+        evaluateJavaScriptLocked("window.__bidiFixRefreshBurst?.()", sessionID: sessionID) { error in
+            let elapsed = Int(Date().timeIntervalSince(startedAt) * 1_000)
+            DiagnosticLog.shared.write("فرمان اسکن اولیه پس از \(elapsed) میلی‌ثانیه برگشت؛ نتیجه: \(error == nil ? "موفق" : "خطا")")
         }
     }
 

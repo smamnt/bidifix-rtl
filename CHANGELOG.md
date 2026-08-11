@@ -2,6 +2,15 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.16 — 2026-08-11
+
+- Remove the nested document-preview scan introduced with broad `prose`, `markdown`, `artifact`, and `file-preview` class-substring selectors.
+- Collect direction candidates with one document-wide block query, then perform scope checks inside cancellable batches.
+- Keep file-preview support through bounded structural selectors such as `article`, `role=document`, and relevant `data-testid` values.
+- Stop font completion and RTL startup from triggering the initial scan before renderer health is proven.
+- Require one successful renderer heartbeat before scheduling the initial direction pass.
+- Log the initial-scan command separately so startup, observer installation, and scanning have distinct diagnostic boundaries.
+
 ## 0.5.15 — 2026-08-11
 
 - Split renderer activation into independently logged bootstrap, font, and RTL stages.

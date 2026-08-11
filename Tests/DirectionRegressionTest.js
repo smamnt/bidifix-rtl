@@ -74,6 +74,7 @@ if (directionFor(textFor(liveTextarea)) !== "rtl") {
 }
 
 startDirection();
+refreshBurst();
 if (!capturedStyle.textContent.includes("unicode-bidi: isolate")) {
   throw new Error("RTL isolation CSS is missing");
 }
@@ -112,25 +113,25 @@ for (const selector of ["#prompt-textarea", ".ProseMirror", "[data-lexical-edito
 for (const selector of ["main", "[role='main']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Main content selector missing: ${selector}`);
 }
-if (!injectedSource.includes("document.querySelectorAll(CONTENT_AREAS)")) {
-  throw new Error("Main conversation content is not refreshed");
-}
 if (!injectedSource.includes('p,ol,ul,li,blockquote')) {
   throw new Error("List containers are missing from direction blocks");
 }
 for (const listRule of ['ol[${ATTR}="rtl"]', 'ul[${ATTR}="rtl"]', "padding-right: 1.5rem"]) {
   if (!injectedSource.includes(listRule)) throw new Error(`RTL list layout rule missing: ${listRule}`);
 }
-for (const selector of ["article", "[role='document']", "[data-testid*='artifact']", "[data-testid*='file-preview']", "[class*='markdown']"]) {
+for (const selector of ["article", "[role='document']", "[data-testid*='artifact']", "[data-testid*='file-preview']", "[data-testid*='markdown-preview']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Document viewer selector missing: ${selector}`);
 }
-if (!injectedSource.includes("document.querySelectorAll(DOCUMENT_AREAS)")) {
-  throw new Error("Document and artifact viewers are not refreshed");
+for (const unsafeSelector of ["[class*='prose']", "[class*='markdown']", "[class*='artifact']", "[class*='file-preview']"]) {
+  if (injectedSource.includes(unsafeSelector)) throw new Error(`Unbounded preview selector returned: ${unsafeSelector}`);
+}
+if (!injectedSource.includes("${CONTENT_AREAS},${DOCUMENT_AREAS},${ROOTS}")) {
+  throw new Error("Document and artifact viewers are not included in direction scope");
 }
 if (!injectedSource.includes("records.forEach(applyMutation)")) {
   throw new Error("Streaming mutations are not processed immediately");
 }
-for (const performancePattern of ["refreshWorkGeneration", "index + 32", "setTimeout(processBatch, 16)", "const candidates = new Set()"] ) {
+for (const performancePattern of ["refreshWorkGeneration", "index + 32", "setTimeout(processBatch, 16)", "Array.from(document.querySelectorAll(BLOCKS))"] ) {
   if (!injectedSource.includes(performancePattern)) throw new Error(`Chunked refresh contract missing: ${performancePattern}`);
 }
 if (injectedSource.includes("element?.innerText")) {
@@ -144,6 +145,9 @@ for (const trigger of ["refreshBurst();", 'addEventListener("focus", refreshBurs
 }
 for (const forbiddenHotLoop of ["setInterval?.(() =>", "refreshAfterRender()", "attributes: true", 'addEventListener("click", refreshBurst']) {
   if (injectedSource.includes(forbiddenHotLoop)) throw new Error(`Renderer-freezing refresh loop returned: ${forbiddenHotLoop}`);
+}
+for (const nestedScan of ["root.querySelectorAll(BLOCKS)", "area.querySelectorAll(BLOCKS)", "area.querySelectorAll(DOCUMENT_BLOCKS)"]) {
+  if (injectedSource.includes(nestedScan)) throw new Error(`Nested whole-document scan returned: ${nestedScan}`);
 }
 if (!injectedSource.includes("records.forEach(applyMutation)")) throw new Error("Targeted mutation processing is missing");
 

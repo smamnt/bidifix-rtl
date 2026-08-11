@@ -21,7 +21,7 @@ for (const pattern of ["startupGraceSeconds", "readinessStableSeconds", "geometr
     throw new Error(`Safe startup gate missing: ${pattern}`);
   }
 }
-for (const pattern of ["مرحلهٔ ۱/۳", "مرحلهٔ ۲/۳ فونت", "مرحلهٔ ۳/۳", "Heartbeat رابط", "pollDiagnosticsLocked"] ) {
+for (const pattern of ["مرحلهٔ ۱/۳", "مرحلهٔ ۲/۳ فونت", "مرحلهٔ ۳/۳", "Heartbeat رابط", "pollDiagnosticsLocked", "if poll == 1", "triggerInitialRefreshLocked"] ) {
   if (!controller.includes(pattern)) throw new Error(`Detailed renderer diagnostics missing: ${pattern}`);
 }
 for (const pattern of ["__bidiFixDiagnosticsSnapshot", "mutationCallbacks", "lastCandidateCount", "lastCollectionMs", "maxBatchMs"] ) {
