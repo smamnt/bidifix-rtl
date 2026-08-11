@@ -37,6 +37,13 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for details.
 
 ## Install
 
+### Current public build: 0.5.17 RC
+
+- [Download BidiFix RTL 0.5.17 for macOS](Downloads/BidiFix-RTL-0.5.17-RC-UNNOTARIZED.zip)
+- [SHA-256 checksum](Downloads/SHA256.txt)
+
+> This preview build is locally signed but not yet notarized by Apple. Use **Right click → Open** on first launch.
+
 1. Download the latest ZIP from GitHub Releases.
 2. Extract `BidiFix RTL.app` and move it to `/Applications`.
 3. Quit ChatGPT completely.
@@ -72,6 +79,13 @@ BidiFix RTL مشکل به‌هم‌ریختگی متن‌های ترکیبی ف�
 - مک مجهز به Apple Silicon یا پردازندهٔ Intel
 
 ### نصب و راه‌اندازی
+
+**نسخهٔ عمومی فعلی: ۰.۵.۱۷ RC**
+
+- [دانلود مستقیم BidiFix RTL 0.5.17 برای macOS](Downloads/BidiFix-RTL-0.5.17-RC-UNNOTARIZED.zip)
+- [مشاهدهٔ کد SHA-256](Downloads/SHA256.txt)
+
+> این نسخه به‌صورت محلی امضا شده، اما هنوز توسط Apple notarize نشده است. در اجرای اول از **Right click → Open** استفاده کنید.
 
 1. از بخش [Releases](https://github.com/smamnt/bidifix-rtl/releases) جدیدترین فایل ZIP برنامه را دانلود کنید.
 2. فایل ZIP را باز کنید و `BidiFix RTL.app` را به پوشهٔ `Applications` انتقال دهید.
