@@ -2,6 +2,15 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.17 — 2026-08-11
+
+- Remove the remaining synchronous `querySelectorAll(BLOCKS)` initial scan proven by heartbeat logs to freeze the renderer.
+- Replace initial and mutation subtree scans with an incremental breadth-first traversal queue.
+- Process at most 64 DOM nodes per batch and yield for 16 ms before continuing.
+- Never run descendant block/editor queries on newly added React subtrees.
+- Detect approval controls during the same bounded traversal instead of rescanning every mutation subtree.
+- Preserve targeted character-data and live-editor direction updates.
+
 ## 0.5.16 — 2026-08-11
 
 - Remove the nested document-preview scan introduced with broad `prose`, `markdown`, `artifact`, and `file-preview` class-substring selectors.

@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.16";
+  const VERSION = "0.5.17";
   const installationComplete =
     typeof window.__bidiFixRefreshBurst === "function" &&
     typeof window.__bidiFixSetFont === "function" &&
@@ -311,51 +311,78 @@ enum DirectionScript {
     record.addedNodes?.forEach(node => {
       const element = node instanceof Element ? node : node.parentElement;
       if (!element) return;
-
-      if (element.matches(EDITORS)) applyEditor(element);
-      element.querySelectorAll?.(EDITORS).forEach(applyEditor);
-
-      if (element.matches(BLOCKS) && inDirectionScope(element)) apply(element);
-      element.querySelectorAll?.(BLOCKS).forEach(block => {
-        if (inDirectionScope(block)) apply(block);
-      });
+      enqueueSubtree(element);
     });
   }
 
-  let refreshWorkGeneration = 0;
+  let traversalQueue = [];
+  let traversalHead = 0;
+  let traversalSeen = new WeakSet();
+  let traversalScheduled = false;
+  let approvalCheckPending = false;
+
+  function enqueueSubtree(element) {
+    if (!(element instanceof HTMLElement) || traversalSeen.has(element)) return;
+    traversalSeen.add(element);
+    traversalQueue.push(element);
+    scheduleTraversal();
+  }
+
+  function scheduleTraversal() {
+    if (traversalScheduled) return;
+    traversalScheduled = true;
+    setTimeout(processTraversalBatch, 16);
+  }
+
+  function processTraversalBatch() {
+    traversalScheduled = false;
+    const batchStartedAt = performance.now();
+    let processed = 0;
+    while (traversalHead < traversalQueue.length && processed < 64) {
+      const element = traversalQueue[traversalHead++];
+      processed += 1;
+      if (element.matches(EDITORS)) applyEditor(element);
+      if (element.matches(BLOCKS) && inDirectionScope(element)) apply(element);
+      if (element.tagName === "BUTTON" && APPROVAL_ACTION_PATTERN.test(textFor(element).trim())) {
+        approvalCheckPending = true;
+      }
+      Array.from(element.children).forEach(child => {
+        if (child instanceof HTMLElement && !traversalSeen.has(child)) {
+          traversalSeen.add(child);
+          traversalQueue.push(child);
+        }
+      });
+    }
+    diagnostics.batchCount += 1;
+    diagnostics.lastCandidateCount += processed;
+    diagnostics.maxBatchMs = Math.max(
+      diagnostics.maxBatchMs,
+      Math.round((performance.now() - batchStartedAt) * 10) / 10
+    );
+    if (traversalHead < traversalQueue.length) {
+      scheduleTraversal();
+      return;
+    }
+    traversalQueue = [];
+    traversalHead = 0;
+    traversalSeen = new WeakSet();
+    if (approvalCheckPending) {
+      approvalCheckPending = false;
+      applyApprovalCards();
+    }
+    diagnostics.stage = "direction-running";
+  }
+
   function refresh() {
     ensureStyle();
     diagnostics.refreshCount += 1;
-    diagnostics.stage = "refresh-collecting";
+    diagnostics.stage = "refresh-enqueueing";
     const collectionStartedAt = performance.now();
-    const generation = ++refreshWorkGeneration;
-    const elements = Array.from(document.querySelectorAll(BLOCKS));
-    document.querySelectorAll(EDITORS).forEach(applyEditor);
-    diagnostics.lastCandidateCount = elements.length;
+    const roots = document.querySelectorAll(`${CONTENT_AREAS},${ROOTS},${DOCUMENT_AREAS},${EDITORS}`);
+    diagnostics.lastCandidateCount = 0;
     diagnostics.lastCollectionMs = Math.round((performance.now() - collectionStartedAt) * 10) / 10;
-    diagnostics.stage = "refresh-batching";
-    let index = 0;
-    const processBatch = () => {
-      if (generation !== refreshWorkGeneration) return;
-      const batchStartedAt = performance.now();
-      const end = Math.min(index + 32, elements.length);
-      while (index < end) {
-        const element = elements[index++];
-        if (inDirectionScope(element)) apply(element);
-      }
-      diagnostics.batchCount += 1;
-      diagnostics.maxBatchMs = Math.max(
-        diagnostics.maxBatchMs,
-        Math.round((performance.now() - batchStartedAt) * 10) / 10
-      );
-      if (index < elements.length) {
-        setTimeout(processBatch, 16);
-      } else {
-        applyApprovalCards();
-        diagnostics.stage = "direction-running";
-      }
-    };
-    setTimeout(processBatch, 0);
+    roots.forEach(enqueueSubtree);
+    diagnostics.stage = "refresh-traversing";
   }
 
   let burstGeneration = 0;
@@ -394,12 +421,6 @@ enum DirectionScript {
       diagnostics.mutationCallbacks += 1;
       diagnostics.mutationRecords += records.length;
       records.forEach(applyMutation);
-      const approvalChanged = records.some(record => Array.from(record.addedNodes || []).some(node => {
-        const element = node instanceof Element ? node : node.parentElement;
-        return Boolean(element?.matches?.("button,[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']") ||
-          element?.querySelector?.("button,[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']"));
-      }));
-      if (approvalChanged) applyApprovalCards();
     });
     window.__bidiFixObserver.observe(document.documentElement, {
       childList: true,

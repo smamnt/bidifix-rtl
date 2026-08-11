@@ -131,8 +131,8 @@ if (!injectedSource.includes("${CONTENT_AREAS},${DOCUMENT_AREAS},${ROOTS}")) {
 if (!injectedSource.includes("records.forEach(applyMutation)")) {
   throw new Error("Streaming mutations are not processed immediately");
 }
-for (const performancePattern of ["refreshWorkGeneration", "index + 32", "setTimeout(processBatch, 16)", "Array.from(document.querySelectorAll(BLOCKS))"] ) {
-  if (!injectedSource.includes(performancePattern)) throw new Error(`Chunked refresh contract missing: ${performancePattern}`);
+for (const performancePattern of ["traversalQueue", "processed < 64", "scheduleTraversal()", "enqueueSubtree(element)", "roots.forEach(enqueueSubtree)"] ) {
+  if (!injectedSource.includes(performancePattern)) throw new Error(`Incremental traversal contract missing: ${performancePattern}`);
 }
 if (injectedSource.includes("element?.innerText")) {
   throw new Error("Layout-forcing innerText must not be used while scanning ChatGPT");
@@ -148,6 +148,9 @@ for (const forbiddenHotLoop of ["setInterval?.(() =>", "refreshAfterRender()", "
 }
 for (const nestedScan of ["root.querySelectorAll(BLOCKS)", "area.querySelectorAll(BLOCKS)", "area.querySelectorAll(DOCUMENT_BLOCKS)"]) {
   if (injectedSource.includes(nestedScan)) throw new Error(`Nested whole-document scan returned: ${nestedScan}`);
+}
+for (const synchronousSubtreeScan of ["document.querySelectorAll(BLOCKS)", "element.querySelectorAll?.(BLOCKS)", "element.querySelectorAll?.(EDITORS)"]) {
+  if (injectedSource.includes(synchronousSubtreeScan)) throw new Error(`Synchronous subtree scan returned: ${synchronousSubtreeScan}`);
 }
 if (!injectedSource.includes("records.forEach(applyMutation)")) throw new Error("Targeted mutation processing is missing");
 
