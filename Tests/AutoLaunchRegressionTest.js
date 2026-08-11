@@ -19,7 +19,7 @@ const requiredAppPatterns = [
   "localizedVersion",
   "openChatGPTNormallyThenReconnect",
   "connectionCandidateSince",
-  "timeIntervalSince(firstSeen) >= 6",
+  "timeIntervalSince(firstSeen) >= 18",
   "timeInterval: 1.5",
   "deadline: .now() + 2.0"
 ];

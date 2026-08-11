@@ -144,10 +144,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let firstSeen = connectionCandidateSince else {
             connectionCandidateSince = Date()
             setStatus("در حال آماده‌شدن ChatGPT…", isActive: false)
-            DiagnosticLog.shared.write("ChatGPT شناسایی شد؛ شش ثانیه برای آماده‌شدن سرویس‌های داخلی صبر می‌کنیم")
+            DiagnosticLog.shared.write("ChatGPT شناسایی شد؛ هجده ثانیه برای بارگذاری حساب و سرویس‌های داخلی صبر می‌کنیم")
             return
         }
-        guard Date().timeIntervalSince(firstSeen) >= 6 else { return }
+        guard Date().timeIntervalSince(firstSeen) >= 18 else { return }
         connectionCandidateSince = nil
         manualConnectionPending = false
         attemptAutomaticConnection(to: running, reason: "پردازش ChatGPT بدون Pipe شناسایی شد")

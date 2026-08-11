@@ -2,6 +2,14 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.12 — 2026-08-11
+
+- Give ChatGPT's normal launch eighteen seconds to finish account and sidebar initialization before the private-pipe relaunch.
+- Add a twelve-second no-touch grace period inside the renderer before installing RTL or Vazirmatn.
+- Detect ChatGPT's current role-status skeletons and visible geometric sidebar placeholders.
+- Require the complete interface to remain loader-free and stable before injection.
+- Record loader and placeholder counts in the private diagnostic log while waiting.
+
 ## 0.5.11 — 2026-08-10
 
 - Enforce a single running BidiFix instance and terminate stale older instances before activation.

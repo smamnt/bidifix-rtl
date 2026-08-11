@@ -34,7 +34,7 @@ int main(void) {
                 strstr(message, "aux-page") ? "aux-session" : "test-session");
         } else if (strstr(message, "document.readyState")) {
             snprintf(response, sizeof(response),
-                "{\"id\":%d,\"result\":{\"result\":{\"type\":\"boolean\",\"value\":true}}}", id);
+                "{\"id\":%d,\"result\":{\"result\":{\"type\":\"object\",\"value\":{\"ready\":true,\"documentComplete\":true,\"visible\":true,\"sized\":true,\"hasInterface\":true,\"loadingCount\":0,\"geometricPlaceholderCount\":0}}}}", id);
         } else {
             snprintf(response, sizeof(response), "{\"id\":%d,\"result\":{}}", id);
         }

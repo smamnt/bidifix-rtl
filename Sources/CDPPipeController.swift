@@ -35,12 +35,24 @@ final class CDPPipeController {
     private var fontTransferGeneration: [String: Int] = [:]
     private var fontStatuses: [String: (active: Bool, detail: String)] = [:]
     private var activationGeneration: [String: Int] = [:]
+    private var sessionAttachedAt: [String: Date] = [:]
+    private var readinessStableSince: [String: Date] = [:]
+    private var readinessLastLogAt: [String: Date] = [:]
     private var injectedSessions = Set<String>()
     private var primarySessionID: String?
+    private let startupGraceSeconds: TimeInterval
+    private let readinessStableSeconds: TimeInterval
 
-    init(vazirmatnEnabled: Bool = false, fontData: Data? = nil) {
+    init(
+        vazirmatnEnabled: Bool = false,
+        fontData: Data? = nil,
+        startupGraceSeconds: TimeInterval = 12,
+        readinessStableSeconds: TimeInterval = 1.5
+    ) {
         self.vazirmatnEnabled = vazirmatnEnabled
         self.fontBase64 = fontData?.base64EncodedString()
+        self.startupGraceSeconds = startupGraceSeconds
+        self.readinessStableSeconds = readinessStableSeconds
     }
 
     func launch(executablePath: String) throws {
@@ -92,6 +104,9 @@ final class CDPPipeController {
             fontTransferGeneration.removeAll()
             fontStatuses.removeAll()
             activationGeneration.removeAll()
+            sessionAttachedAt.removeAll()
+            readinessStableSince.removeAll()
+            readinessLastLogAt.removeAll()
             injectedSessions.removeAll()
             primarySessionID = nil
         }
@@ -146,6 +161,9 @@ final class CDPPipeController {
                     fontTransferGeneration.removeValue(forKey: sessionID)
                     fontStatuses.removeValue(forKey: sessionID)
                     activationGeneration.removeValue(forKey: sessionID)
+                    sessionAttachedAt.removeValue(forKey: sessionID)
+                    readinessStableSince.removeValue(forKey: sessionID)
+                    readinessLastLogAt.removeValue(forKey: sessionID)
                     injectedSessions.remove(sessionID)
                     if primarySessionID == sessionID {
                         primarySessionID = nil
@@ -156,6 +174,8 @@ final class CDPPipeController {
         case "Page.loadEventFired":
             if let sessionID = message["sessionId"] as? String,
                sessionsByTargetID.values.contains(sessionID) {
+                sessionAttachedAt[sessionID] = Date()
+                readinessStableSince.removeValue(forKey: sessionID)
                 scheduleActivationWhenReadyLocked(sessionID: sessionID)
             }
         default:
@@ -189,6 +209,7 @@ final class CDPPipeController {
                 return
             }
             self.sessionsByTargetID[targetID] = sessionID
+            self.sessionAttachedAt[sessionID] = Date()
             self.sendLocked(method: "Page.enable", params: [:], sessionID: sessionID)
             self.scheduleActivationWhenReadyLocked(sessionID: sessionID)
         }
@@ -203,7 +224,7 @@ final class CDPPipeController {
         guard primarySessionID == nil || primarySessionID == sessionID else { return }
         let generation = (activationGeneration[sessionID] ?? 0) + 1
         activationGeneration[sessionID] = generation
-        activateWhenReadyLocked(sessionID: sessionID, generation: generation, attemptsRemaining: 160)
+        activateWhenReadyLocked(sessionID: sessionID, generation: generation, attemptsRemaining: 280)
     }
 
     private func activateWhenReadyLocked(sessionID: String, generation: Int, attemptsRemaining: Int) {
@@ -213,13 +234,40 @@ final class CDPPipeController {
         (() => {
           const composer = document.querySelector("#prompt-textarea,[contenteditable='true'][role='textbox'],textarea");
           const main = document.querySelector("main,[role='main']");
-          const loading = Array.from(document.querySelectorAll(
-            "[aria-busy='true'],[data-loading='true'],[data-testid*='skeleton'],[class*='skeleton'],[class*='animate-pulse']"
-          )).some(element => element.getClientRects().length > 0);
-          return document.readyState === "complete" &&
-            document.visibilityState === "visible" &&
-            window.innerWidth >= 700 && window.innerHeight >= 450 &&
-            Boolean(main && composer) && !loading;
+          const loadingSelector = [
+            "[aria-busy='true']",
+            "[data-loading='true']",
+            "[data-testid*='skeleton']",
+            "[class*='skeleton']",
+            "[class*='animate-pulse']",
+            "[role='status'] [aria-hidden='true']"
+          ].join(",");
+          const loadingCount = Array.from(document.querySelectorAll(loadingSelector))
+            .filter(element => element.getClientRects().length > 0).length;
+          const sidebar = document.querySelector("aside,nav,[data-testid*='sidebar'],[class*='sidebar']");
+          const geometricPlaceholderCount = sidebar ? Array.from(sidebar.querySelectorAll("div,span")).filter(element => {
+            if (element.childElementCount || (element.textContent || "").trim()) return false;
+            const rect = element.getBoundingClientRect();
+            if (rect.width < 24 || rect.width > 230 || rect.height < 6 || rect.height > 26) return false;
+            const style = getComputedStyle(element);
+            const background = style.backgroundColor || "";
+            return element.getClientRects().length > 0 &&
+              background !== "transparent" && background !== "rgba(0, 0, 0, 0)" &&
+              parseFloat(style.borderRadius || "0") >= 2;
+          }).length : 0;
+          const documentComplete = document.readyState === "complete";
+          const visible = document.visibilityState === "visible";
+          const sized = window.innerWidth >= 700 && window.innerHeight >= 450;
+          const hasInterface = Boolean(main && composer);
+          return {
+            ready: documentComplete && visible && sized && hasInterface && loadingCount === 0 && geometricPlaceholderCount < 3,
+            documentComplete,
+            visible,
+            sized,
+            hasInterface,
+            loadingCount,
+            geometricPlaceholderCount
+          };
         })()
         """
         sendLocked(
@@ -228,14 +276,32 @@ final class CDPPipeController {
             sessionID: sessionID
         ) { [weak self] message in
             guard let self, self.activationGeneration[sessionID] == generation else { return }
-            let ready = self.booleanResult(message) ?? false
-            if ready {
+            let snapshot = self.dictionaryResult(message)
+            let interfaceReady = snapshot?["ready"] as? Bool ?? false
+            let now = Date()
+            let graceElapsed = now.timeIntervalSince(self.sessionAttachedAt[sessionID] ?? now) >= self.startupGraceSeconds
+            if interfaceReady && graceElapsed {
+                if self.readinessStableSince[sessionID] == nil {
+                    self.readinessStableSince[sessionID] = now
+                }
+            } else {
+                self.readinessStableSince.removeValue(forKey: sessionID)
+            }
+            let stableElapsed = now.timeIntervalSince(self.readinessStableSince[sessionID] ?? now) >= self.readinessStableSeconds
+            if interfaceReady && graceElapsed && stableElapsed {
                 guard self.primarySessionID == nil || self.primarySessionID == sessionID else { return }
                 self.primarySessionID = sessionID
                 self.injectedSessions.insert(sessionID)
                 DiagnosticLog.shared.write("صفحهٔ اصلی ChatGPT آماده شد؛ تزریق آغاز می‌شود")
                 self.evaluateDirectionLocked(DirectionScript.source, sessionID: sessionID, attemptsRemaining: 8)
                 return
+            }
+            if self.shouldLogReadinessLocked(sessionID: sessionID, now: now), let snapshot {
+                let loadingCount = snapshot["loadingCount"] as? Int ?? 0
+                let placeholders = snapshot["geometricPlaceholderCount"] as? Int ?? 0
+                let hasInterface = snapshot["hasInterface"] as? Bool ?? false
+                let graceRemaining = max(0, Int(ceil(self.startupGraceSeconds - now.timeIntervalSince(self.sessionAttachedAt[sessionID] ?? now))))
+                DiagnosticLog.shared.write("انتظار برای بارگذاری کامل — رابط: \(hasInterface)، loader: \(loadingCount)، placeholder: \(placeholders)، مهلت امن: \(graceRemaining) ثانیه")
             }
             guard attemptsRemaining > 1 else {
                 DiagnosticLog.shared.write("یک صفحهٔ داخلی بدون دست‌کاری رها شد؛ رابط اصلی در آن پیدا نشد")
@@ -256,6 +322,19 @@ final class CDPPipeController {
               let protocolResult = message["result"] as? [String: Any],
               let remoteObject = protocolResult["result"] as? [String: Any] else { return nil }
         return remoteObject["value"] as? Bool
+    }
+
+    private func dictionaryResult(_ message: [String: Any]) -> [String: Any]? {
+        guard javaScriptErrorDetail(message) == nil,
+              let protocolResult = message["result"] as? [String: Any],
+              let remoteObject = protocolResult["result"] as? [String: Any] else { return nil }
+        return remoteObject["value"] as? [String: Any]
+    }
+
+    private func shouldLogReadinessLocked(sessionID: String, now: Date) -> Bool {
+        guard now.timeIntervalSince(readinessLastLogAt[sessionID] ?? .distantPast) >= 5 else { return false }
+        readinessLastLogAt[sessionID] = now
+        return true
     }
 
     private func evaluateDirectionLocked(_ source: String, sessionID: String, attemptsRemaining: Int) {

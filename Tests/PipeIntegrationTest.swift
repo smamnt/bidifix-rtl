@@ -10,7 +10,7 @@ struct PipeIntegrationTest {
         let activated = DispatchSemaphore(value: 0)
         let activationLock = NSLock()
         var activationCount = 0
-        let controller = CDPPipeController()
+        let controller = CDPPipeController(startupGraceSeconds: 0, readinessStableSeconds: 0)
         controller.onActivation = {
             activationLock.lock()
             activationCount += 1
