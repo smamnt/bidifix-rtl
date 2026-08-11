@@ -37,10 +37,12 @@ new Function(injectedSource)();
 const directionFor = window.__bidiFixDirectionForTest;
 const textFor = window.__bidiFixTextForTest;
 const refreshBurst = window.__bidiFixRefreshBurst;
+const startDirection = window.__bidiFixStartDirection;
 const applyApprovalCards = window.__bidiFixApplyApprovalCardsForTest;
 if (typeof directionFor !== "function") throw new Error("Direction test hook missing");
 if (typeof textFor !== "function") throw new Error("Editor text test hook missing");
 if (typeof refreshBurst !== "function") throw new Error("Startup refresh burst hook missing");
+if (typeof startDirection !== "function") throw new Error("Staged direction startup hook missing");
 if (typeof applyApprovalCards !== "function") throw new Error("Approval-card test hook missing");
 
 const cases = [
@@ -71,6 +73,7 @@ if (directionFor(textFor(liveTextarea)) !== "rtl") {
   throw new Error("Live textarea value was not detected as RTL");
 }
 
+startDirection();
 if (!capturedStyle.textContent.includes("unicode-bidi: isolate")) {
   throw new Error("RTL isolation CSS is missing");
 }

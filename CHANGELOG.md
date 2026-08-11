@@ -2,6 +2,15 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.15 — 2026-08-11
+
+- Split renderer activation into independently logged bootstrap, font, and RTL stages.
+- Do not install observers or scan content until the bootstrap and font-transfer commands have returned.
+- Remove the large Base64 `@font-face` stylesheet and the universal `body *` font selector.
+- Keep local FontFace binary loading while applying the family through inherited CSS variables and the body root.
+- Log every font chunk with command latency and success/failure state.
+- Add a two-second privacy-safe renderer heartbeat with counters for mutations, candidates, batches, applies, and execution timings.
+
 ## 0.5.14 — 2026-08-11
 
 - Replace the last synchronous whole-page direction pass with cancellable 32-element batches.

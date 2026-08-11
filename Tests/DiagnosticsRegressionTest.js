@@ -21,6 +21,12 @@ for (const pattern of ["startupGraceSeconds", "readinessStableSeconds", "geometr
     throw new Error(`Safe startup gate missing: ${pattern}`);
   }
 }
+for (const pattern of ["مرحلهٔ ۱/۳", "مرحلهٔ ۲/۳ فونت", "مرحلهٔ ۳/۳", "Heartbeat رابط", "pollDiagnosticsLocked"] ) {
+  if (!controller.includes(pattern)) throw new Error(`Detailed renderer diagnostics missing: ${pattern}`);
+}
+for (const pattern of ["__bidiFixDiagnosticsSnapshot", "mutationCallbacks", "lastCandidateCount", "lastCollectionMs", "maxBatchMs"] ) {
+  if (!direction.includes(pattern)) throw new Error(`Privacy-safe JavaScript diagnostics missing: ${pattern}`);
+}
 if (!build.includes("Sources/DiagnosticLog.swift")) throw new Error("Release build omits DiagnosticLog.swift");
 if (logger.includes("prompt") || logger.includes("conversation")) throw new Error("Diagnostic logger must not handle conversation text");
 

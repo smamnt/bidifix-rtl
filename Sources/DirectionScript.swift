@@ -3,10 +3,12 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.14";
+  const VERSION = "0.5.15";
   const installationComplete =
     typeof window.__bidiFixRefreshBurst === "function" &&
     typeof window.__bidiFixSetFont === "function" &&
+    typeof window.__bidiFixStartDirection === "function" &&
+    typeof window.__bidiFixDiagnosticsSnapshot === "function" &&
     typeof window.__bidiFixBeginFontTransfer === "function" &&
     typeof window.__bidiFixAppendFontChunk === "function" &&
     typeof window.__bidiFixFinishFontTransfer === "function";
@@ -18,6 +20,22 @@ enum DirectionScript {
   window.__bidiFixObserver?.disconnect?.();
   window.__bidiFixEventController?.abort?.();
   window.clearInterval?.(window.__bidiFixRenderInterval);
+  window.__bidiFixRuntimeStarted = false;
+  const diagnostics = window.__bidiFixDiagnostics = {
+    version: VERSION,
+    stage: "bootstrap",
+    installedAt: Date.now(),
+    runtimeStartedAt: 0,
+    refreshCount: 0,
+    applyCount: 0,
+    editorApplyCount: 0,
+    mutationCallbacks: 0,
+    mutationRecords: 0,
+    batchCount: 0,
+    lastCandidateCount: 0,
+    lastCollectionMs: 0,
+    maxBatchMs: 0
+  };
 
   const STYLE_ID = "bidifix-local-style";
   const FONT_STYLE_ID = "bidifix-vazirmatn-style";
@@ -86,23 +104,12 @@ enum DirectionScript {
   }
 
   function ensureFontStyle() {
-    const dataURL = window.__bidiFixVazirmatnDataURL || "";
-    const fontFaceCSS = dataURL ? `
-      @font-face {
-        font-family: "Vazirmatn";
-        src: url("${dataURL}") format("woff2");
-        font-style: normal;
-        font-weight: 400;
-        font-display: swap;
-      }
-    ` : "";
-    const fontCSS = `${fontFaceCSS}
+    const fontCSS = `
       html[${FONT_ATTR}="vazirmatn"] {
         --font-sans: "Vazirmatn", sans-serif !important;
         --font-serif: "Vazirmatn", sans-serif !important;
       }
-      html[${FONT_ATTR}="vazirmatn"] body,
-      html[${FONT_ATTR}="vazirmatn"] body * {
+      html[${FONT_ATTR}="vazirmatn"] body {
         font-family: "Vazirmatn", sans-serif !important;
       }
     `;
@@ -236,6 +243,7 @@ enum DirectionScript {
 
   function apply(element) {
     if (!(element instanceof HTMLElement) || codeLike(element)) return;
+    diagnostics.applyCount += 1;
     const direction = directionFor(textFor(element));
     if (direction) {
       element.setAttribute(ATTR, direction);
@@ -248,6 +256,7 @@ enum DirectionScript {
 
   function applyEditor(editor) {
     if (!(editor instanceof HTMLElement)) return;
+    diagnostics.editorApplyCount += 1;
     const direction = directionFor(textFor(editor));
     if (direction) {
       editor.setAttribute(EDITOR_ATTR, direction);
@@ -325,6 +334,8 @@ enum DirectionScript {
   let refreshWorkGeneration = 0;
   function refresh() {
     ensureStyle();
+    diagnostics.refreshCount += 1;
+    const collectionStartedAt = performance.now();
     const generation = ++refreshWorkGeneration;
     const candidates = new Set();
     document.querySelectorAll(ROOTS).forEach(root => {
@@ -339,11 +350,19 @@ enum DirectionScript {
     });
     document.querySelectorAll(EDITORS).forEach(applyEditor);
     const elements = Array.from(candidates);
+    diagnostics.lastCandidateCount = elements.length;
+    diagnostics.lastCollectionMs = Math.round((performance.now() - collectionStartedAt) * 10) / 10;
     let index = 0;
     const processBatch = () => {
       if (generation !== refreshWorkGeneration) return;
+      const batchStartedAt = performance.now();
       const end = Math.min(index + 32, elements.length);
       while (index < end) apply(elements[index++]);
+      diagnostics.batchCount += 1;
+      diagnostics.maxBatchMs = Math.max(
+        diagnostics.maxBatchMs,
+        Math.round((performance.now() - batchStartedAt) * 10) / 10
+      );
       if (index < elements.length) {
         setTimeout(processBatch, 16);
       } else {
@@ -361,44 +380,58 @@ enum DirectionScript {
     }, 0);
   }
 
-  const eventController = new AbortController();
-  const eventOptions = { capture: true, signal: eventController.signal };
-  window.__bidiFixEventController = eventController;
-
-  document.addEventListener("input", event => {
-    const editor = event.target instanceof Element ? event.target.closest(EDITORS) : null;
-    if (editor) applyEditor(editor);
-  }, eventOptions);
-  document.addEventListener("click", event => {
-    const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest("[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']")) {
-      setTimeout(applyApprovalCards, 0);
+  function startDirectionRuntime() {
+    if (window.__bidiFixRuntimeStarted) {
+      refreshBurst();
+      return window.__bidiFixDiagnosticsSnapshot();
     }
-  }, eventOptions);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshBurst();
-  }, { signal: eventController.signal });
-  window.addEventListener("focus", refreshBurst, { signal: eventController.signal });
-  window.addEventListener("popstate", refreshBurst, { signal: eventController.signal });
+    const eventController = new AbortController();
+    const eventOptions = { capture: true, signal: eventController.signal };
+    window.__bidiFixEventController = eventController;
 
-  window.__bidiFixObserver = new MutationObserver(records => {
-    records.forEach(applyMutation);
-    const approvalChanged = records.some(record => Array.from(record.addedNodes || []).some(node => {
-      const element = node instanceof Element ? node : node.parentElement;
-      return Boolean(element?.matches?.("button,[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']") ||
-        element?.querySelector?.("button,[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']"));
-    }));
-    if (approvalChanged) applyApprovalCards();
-  });
-  window.__bidiFixObserver.observe(document.documentElement, {
-    childList: true,
-    characterData: true,
-    subtree: true
-  });
+    document.addEventListener("input", event => {
+      const editor = event.target instanceof Element ? event.target.closest(EDITORS) : null;
+      if (editor) applyEditor(editor);
+    }, eventOptions);
+    document.addEventListener("click", event => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']")) {
+        setTimeout(applyApprovalCards, 0);
+      }
+    }, eventOptions);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshBurst();
+    }, { signal: eventController.signal });
+    window.addEventListener("focus", refreshBurst, { signal: eventController.signal });
+    window.addEventListener("popstate", refreshBurst, { signal: eventController.signal });
+
+    window.__bidiFixObserver = new MutationObserver(records => {
+      diagnostics.mutationCallbacks += 1;
+      diagnostics.mutationRecords += records.length;
+      records.forEach(applyMutation);
+      const approvalChanged = records.some(record => Array.from(record.addedNodes || []).some(node => {
+        const element = node instanceof Element ? node : node.parentElement;
+        return Boolean(element?.matches?.("button,[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']") ||
+          element?.querySelector?.("button,[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']"));
+      }));
+      if (approvalChanged) applyApprovalCards();
+    });
+    window.__bidiFixObserver.observe(document.documentElement, {
+      childList: true,
+      characterData: true,
+      subtree: true
+    });
+    window.__bidiFixRuntimeStarted = true;
+    diagnostics.stage = "direction-running";
+    diagnostics.runtimeStartedAt = Date.now();
+    refreshBurst();
+    return window.__bidiFixDiagnosticsSnapshot();
+  }
 
   window.__bidiFixRefresh = refresh;
   window.__bidiFixRefreshBurst = refreshBurst;
   window.__bidiFixSetFont = setFont;
+  window.__bidiFixStartDirection = startDirectionRuntime;
   window.__bidiFixBeginFontTransfer = beginFontTransfer;
   window.__bidiFixAppendFontChunk = appendFontChunk;
   window.__bidiFixFinishFontTransfer = finishFontTransfer;
@@ -407,9 +440,10 @@ enum DirectionScript {
   window.__bidiFixTextForTest = textFor;
   window.__bidiFixApplyApprovalCardsForTest = applyApprovalCards;
   window.__bidiFixRenderInterval = null;
+  window.__bidiFixDiagnosticsSnapshot = () => ({ ...diagnostics, now: Date.now() });
   window.__bidiFixVersion = VERSION;
-  refreshBurst();
-  return "installed";
+  diagnostics.stage = "bootstrap-installed";
+  return window.__bidiFixDiagnosticsSnapshot();
 })();
 """#
 

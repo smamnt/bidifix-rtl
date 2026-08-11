@@ -38,6 +38,8 @@ final class CDPPipeController {
     private var sessionAttachedAt: [String: Date] = [:]
     private var readinessStableSince: [String: Date] = [:]
     private var readinessLastLogAt: [String: Date] = [:]
+    private var directionStartedSessions = Set<String>()
+    private var diagnosticPollCounts: [String: Int] = [:]
     private var injectedSessions = Set<String>()
     private var primarySessionID: String?
     private let startupGraceSeconds: TimeInterval
@@ -107,6 +109,8 @@ final class CDPPipeController {
             sessionAttachedAt.removeAll()
             readinessStableSince.removeAll()
             readinessLastLogAt.removeAll()
+            directionStartedSessions.removeAll()
+            diagnosticPollCounts.removeAll()
             injectedSessions.removeAll()
             primarySessionID = nil
         }
@@ -164,6 +168,8 @@ final class CDPPipeController {
                     sessionAttachedAt.removeValue(forKey: sessionID)
                     readinessStableSince.removeValue(forKey: sessionID)
                     readinessLastLogAt.removeValue(forKey: sessionID)
+                    directionStartedSessions.remove(sessionID)
+                    diagnosticPollCounts.removeValue(forKey: sessionID)
                     injectedSessions.remove(sessionID)
                     if primarySessionID == sessionID {
                         primarySessionID = nil
@@ -338,12 +344,16 @@ final class CDPPipeController {
     }
 
     private func evaluateDirectionLocked(_ source: String, sessionID: String, attemptsRemaining: Int) {
+        let startedAt = Date()
+        DiagnosticLog.shared.write("مرحلهٔ ۱/۳: ارسال Bootstrap ایمن به رابط")
         sendLocked(
             method: "Runtime.evaluate",
             params: ["expression": source, "returnByValue": true, "awaitPromise": false],
             sessionID: sessionID
         ) { [weak self] message in
             guard let self else { return }
+            let elapsed = Int(Date().timeIntervalSince(startedAt) * 1_000)
+            DiagnosticLog.shared.write("مرحلهٔ ۱/۳: پاسخ Bootstrap پس از \(elapsed) میلی‌ثانیه دریافت شد")
             if let detail = self.javaScriptErrorDetail(message) {
                 guard attemptsRemaining > 1 else {
                     if self.primarySessionID == sessionID {
@@ -359,7 +369,7 @@ final class CDPPipeController {
                 }
                 return
             }
-            self.onActivation?()
+            DiagnosticLog.shared.write("Bootstrap نصب شد؛ در این مرحله هنوز فونت و RTL شروع نشده‌اند")
             self.configureFontLocked(sessionID: sessionID)
         }
     }
@@ -376,6 +386,7 @@ final class CDPPipeController {
             ) { [weak self] _ in
                 guard self?.fontTransferGeneration[sessionID] == generation else { return }
                 self?.scheduleFontStatusCheckLocked(sessionID: sessionID)
+                self?.startDirectionLocked(sessionID: sessionID)
             }
             return
         }
@@ -419,11 +430,24 @@ final class CDPPipeController {
         guard index < expressions.count else {
             DiagnosticLog.shared.write("انتقال فونت وزیرمتن کامل شد؛ بررسی نتیجه زمان‌بندی شد")
             scheduleFontStatusCheckLocked(sessionID: sessionID)
+            startDirectionLocked(sessionID: sessionID)
             return
         }
+        let stepName: String
+        if index == 0 {
+            stepName = "آماده‌سازی حافظه فونت"
+        } else if index == expressions.count - 1 {
+            stepName = "ساخت FontFace"
+        } else {
+            stepName = "قطعه \(index) از \(expressions.count - 2)"
+        }
+        let stepStartedAt = Date()
+        DiagnosticLog.shared.write("مرحلهٔ ۲/۳ فونت: ارسال \(stepName)")
         evaluateJavaScriptLocked(expressions[index], sessionID: sessionID) { [weak self] error in
             guard let self else { return }
             guard self.fontTransferGeneration[sessionID] == generation else { return }
+            let elapsed = Int(Date().timeIntervalSince(stepStartedAt) * 1_000)
+            DiagnosticLog.shared.write("مرحلهٔ ۲/۳ فونت: پاسخ \(stepName) پس از \(elapsed) میلی‌ثانیه؛ نتیجه: \(error == nil ? "موفق" : "خطا")")
             if let error {
                 if error.contains("font runtime is unavailable"), attemptsRemaining > 1 {
                     self.queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
@@ -441,6 +465,58 @@ final class CDPPipeController {
                 attemptsRemaining: attemptsRemaining,
                 index: index + 1
             )
+        }
+    }
+
+    private func startDirectionLocked(sessionID: String) {
+        guard injectedSessions.contains(sessionID), !directionStartedSessions.contains(sessionID) else { return }
+        directionStartedSessions.insert(sessionID)
+        let startedAt = Date()
+        DiagnosticLog.shared.write("مرحلهٔ ۳/۳: فرمان شروع RTL و ناظر محدود ارسال شد")
+        evaluateJavaScriptLocked("window.__bidiFixStartDirection?.()", sessionID: sessionID) { [weak self] error in
+            guard let self else { return }
+            let elapsed = Int(Date().timeIntervalSince(startedAt) * 1_000)
+            if let error {
+                self.directionStartedSessions.remove(sessionID)
+                DiagnosticLog.shared.write("مرحلهٔ ۳/۳ پس از \(elapsed) میلی‌ثانیه خطا داد: \(error)")
+                self.onActivationError?(error)
+                return
+            }
+            DiagnosticLog.shared.write("مرحلهٔ ۳/۳ پس از \(elapsed) میلی‌ثانیه فعال شد")
+            self.onActivation?()
+            self.pollDiagnosticsLocked(sessionID: sessionID)
+        }
+    }
+
+    private func pollDiagnosticsLocked(sessionID: String) {
+        guard directionStartedSessions.contains(sessionID), sessionsByTargetID.values.contains(sessionID) else { return }
+        let poll = (diagnosticPollCounts[sessionID] ?? 0) + 1
+        diagnosticPollCounts[sessionID] = poll
+        let startedAt = Date()
+        DiagnosticLog.shared.write("Heartbeat رابط #\(poll) ارسال شد")
+        sendLocked(
+            method: "Runtime.evaluate",
+            params: [
+                "expression": "window.__bidiFixDiagnosticsSnapshot?.() || { stage: 'diagnostics-unavailable' }",
+                "returnByValue": true,
+                "awaitPromise": false
+            ],
+            sessionID: sessionID
+        ) { [weak self] message in
+            guard let self, self.directionStartedSessions.contains(sessionID) else { return }
+            let elapsed = Int(Date().timeIntervalSince(startedAt) * 1_000)
+            if let error = self.javaScriptErrorDetail(message) {
+                DiagnosticLog.shared.write("Heartbeat رابط #\(poll) پس از \(elapsed) میلی‌ثانیه خطا داد: \(error)")
+            } else if let snapshot = self.dictionaryResult(message),
+                      let data = try? JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys]),
+                      let json = String(data: data, encoding: .utf8) {
+                DiagnosticLog.shared.write("Heartbeat رابط #\(poll) پس از \(elapsed) میلی‌ثانیه: \(json)")
+            } else {
+                DiagnosticLog.shared.write("Heartbeat رابط #\(poll) پس از \(elapsed) میلی‌ثانیه بدون جزئیات برگشت")
+            }
+            self.queue.asyncAfter(deadline: .now() + 2) { [weak self] in
+                self?.pollDiagnosticsLocked(sessionID: sessionID)
+            }
         }
     }
 

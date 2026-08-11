@@ -11,8 +11,11 @@ const license = fs.readFileSync(licensePath, "utf8");
 for (const pattern of ["__bidiFixSetFont", "__bidiFixFontStatus", "__bidiFixBeginFontTransfer", "__bidiFixAppendFontChunk", "__bidiFixFinishFontTransfer", 'font-family: "Vazirmatn"', "data-bidifix-font", "fontConfigurationSource", "new FontFace", "decodeFontData", "document.fonts.add", "computedFamily"]) {
   if (!direction.includes(pattern)) throw new Error(`Font injection contract missing: ${pattern}`);
 }
-if (!direction.includes('src: url("${dataURL}")') || !direction.includes("decodeFontData(fontDataURL)")) {
-  throw new Error("Binary and CSS font loading fallbacks must both remain available");
+if (!direction.includes("decodeFontData(fontDataURL)")) {
+  throw new Error("Local binary font loading must remain available");
+}
+if (direction.includes('src: url("${dataURL}")') || direction.includes('body * {')) {
+  throw new Error("The renderer-freezing Base64 CSS fallback or universal font selector returned");
 }
 for (const pattern of ["BidiFixUseVazirmatn", "toggleVazirmatn", "استفاده از فونت وزیرمتن", "register(defaults:"]) {
   if (!appDelegate.includes(pattern)) throw new Error(`Font preference contract missing: ${pattern}`);
