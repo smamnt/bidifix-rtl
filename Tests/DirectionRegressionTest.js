@@ -5,7 +5,19 @@ const match = swiftSource.match(/#\"\"\"\n([\s\S]*?)\n\"\"\"#/);
 if (!match) throw new Error("Injected script not found");
 const injectedSource = match[1];
 
-class FakeElement {}
+class FakeElement {
+  constructor(text = "") {
+    this.innerText = text;
+    this.textContent = text;
+    this.children = [];
+    this.parentElement = null;
+    this.attributes = {};
+  }
+  querySelectorAll() { return []; }
+  closest() { return null; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  removeAttribute(name) { delete this.attributes[name]; }
+}
 global.Element = FakeElement;
 global.HTMLElement = FakeElement;
 global.MutationObserver = class { observe() {} };
@@ -25,9 +37,13 @@ new Function(injectedSource)();
 const directionFor = window.__bidiFixDirectionForTest;
 const textFor = window.__bidiFixTextForTest;
 const refreshBurst = window.__bidiFixRefreshBurst;
+const startDirection = window.__bidiFixStartDirection;
+const applyApprovalCards = window.__bidiFixApplyApprovalCardsForTest;
 if (typeof directionFor !== "function") throw new Error("Direction test hook missing");
 if (typeof textFor !== "function") throw new Error("Editor text test hook missing");
 if (typeof refreshBurst !== "function") throw new Error("Startup refresh burst hook missing");
+if (typeof startDirection !== "function") throw new Error("Staged direction startup hook missing");
+if (typeof applyApprovalCards !== "function") throw new Error("Approval-card test hook missing");
 
 const cases = [
   ["ChatGPT لطفاً این کار را ادامه بده", "rtl"],
@@ -57,6 +73,8 @@ if (directionFor(textFor(liveTextarea)) !== "rtl") {
   throw new Error("Live textarea value was not detected as RTL");
 }
 
+startDirection();
+refreshBurst();
 if (!capturedStyle.textContent.includes("unicode-bidi: isolate")) {
   throw new Error("RTL isolation CSS is missing");
 }
@@ -66,29 +84,74 @@ if (capturedStyle.textContent.includes("unicode-bidi: plaintext")) {
 for (const selector of ["[role='dialog']", "[role='alertdialog']", "[data-testid*='approval']", "[data-testid*='permission']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Approval selector missing: ${selector}`);
 }
+for (const approvalPattern of ["APPROVAL_ACTION_PATTERN", "approvalCardFor", "applyApprovalCards", "actionCount >= 2", "collectRegions", "regions.forEach(apply)"]) {
+  if (!injectedSource.includes(approvalPattern)) throw new Error(`Current approval-card detection missing: ${approvalPattern}`);
+}
+
+const body = new FakeElement("می‌توانم این فرمان را اجرا کنم؟");
+const header = new FakeElement("Ask permission");
+const deny = new FakeElement("Deny");
+const allow = new FakeElement("Allow once");
+const actionRow = new FakeElement("Deny Allow once");
+const card = new FakeElement("Ask permission می‌توانم این فرمان را اجرا کنم؟ Deny Allow once");
+deny.parentElement = actionRow;
+allow.parentElement = actionRow;
+actionRow.parentElement = card;
+card.children = [header, body, actionRow];
+actionRow.children = [deny, allow];
+card.querySelectorAll = selector => selector === "button" ? [deny, allow] : [header, body, deny, allow];
+actionRow.querySelectorAll = selector => selector === "button" ? [deny, allow] : [deny, allow];
+document.querySelectorAll = selector => selector === "button" ? [deny, allow] : [];
+applyApprovalCards();
+if (body.attributes.dir !== "rtl") throw new Error("Persian approval text was not made RTL");
+if (header.attributes.dir !== "ltr" || allow.attributes.dir !== "ltr" || deny.attributes.dir !== "ltr") {
+  throw new Error("English approval controls must remain LTR");
+}
 for (const selector of ["#prompt-textarea", ".ProseMirror", "[data-lexical-editor='true']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Composer selector missing: ${selector}`);
 }
 for (const selector of ["main", "[role='main']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Main content selector missing: ${selector}`);
 }
-if (!injectedSource.includes("document.querySelectorAll(CONTENT_AREAS)")) {
-  throw new Error("Main conversation content is not refreshed");
+if (!injectedSource.includes('p,ol,ul,li,blockquote')) {
+  throw new Error("List containers are missing from direction blocks");
 }
-for (const selector of ["article", "[role='document']", "[data-testid*='artifact']", "[data-testid*='file-preview']", "[class*='markdown']"]) {
+for (const listRule of ['ol[${ATTR}="rtl"]', 'ul[${ATTR}="rtl"]', "padding-right: 1.5rem"]) {
+  if (!injectedSource.includes(listRule)) throw new Error(`RTL list layout rule missing: ${listRule}`);
+}
+for (const selector of ["article", "[role='document']", "[data-testid*='artifact']", "[data-testid*='file-preview']", "[data-testid*='markdown-preview']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Document viewer selector missing: ${selector}`);
 }
-if (!injectedSource.includes("document.querySelectorAll(DOCUMENT_AREAS)")) {
-  throw new Error("Document and artifact viewers are not refreshed");
+for (const unsafeSelector of ["[class*='prose']", "[class*='markdown']", "[class*='artifact']", "[class*='file-preview']"]) {
+  if (injectedSource.includes(unsafeSelector)) throw new Error(`Unbounded preview selector returned: ${unsafeSelector}`);
+}
+if (!injectedSource.includes("${CONTENT_AREAS},${DOCUMENT_AREAS},${ROOTS}")) {
+  throw new Error("Document and artifact viewers are not included in direction scope");
 }
 if (!injectedSource.includes("records.forEach(applyMutation)")) {
   throw new Error("Streaming mutations are not processed immediately");
 }
+for (const performancePattern of ["traversalQueue", "processed < 64", "scheduleTraversal()", "enqueueSubtree(element)", "roots.forEach(enqueueSubtree)"] ) {
+  if (!injectedSource.includes(performancePattern)) throw new Error(`Incremental traversal contract missing: ${performancePattern}`);
+}
+if (injectedSource.includes("element?.innerText")) {
+  throw new Error("Layout-forcing innerText must not be used while scanning ChatGPT");
+}
 if (injectedSource.includes("clearTimeout(timer)")) {
   throw new Error("Streaming direction updates were changed back to trailing debounce");
 }
-for (const trigger of ["refreshBurst();", 'addEventListener("click", refreshBurst', 'addEventListener("focus", refreshBurst', 'addEventListener("popstate", refreshBurst']) {
+for (const trigger of ["refreshBurst();", 'addEventListener("focus", refreshBurst', 'addEventListener("popstate", refreshBurst']) {
   if (!injectedSource.includes(trigger)) throw new Error(`Automatic refresh trigger missing: ${trigger}`);
 }
+for (const forbiddenHotLoop of ["setInterval?.(() =>", "refreshAfterRender()", "attributes: true", 'addEventListener("click", refreshBurst']) {
+  if (injectedSource.includes(forbiddenHotLoop)) throw new Error(`Renderer-freezing refresh loop returned: ${forbiddenHotLoop}`);
+}
+for (const nestedScan of ["root.querySelectorAll(BLOCKS)", "area.querySelectorAll(BLOCKS)", "area.querySelectorAll(DOCUMENT_BLOCKS)"]) {
+  if (injectedSource.includes(nestedScan)) throw new Error(`Nested whole-document scan returned: ${nestedScan}`);
+}
+for (const synchronousSubtreeScan of ["document.querySelectorAll(BLOCKS)", "element.querySelectorAll?.(BLOCKS)", "element.querySelectorAll?.(EDITORS)"]) {
+  if (injectedSource.includes(synchronousSubtreeScan)) throw new Error(`Synchronous subtree scan returned: ${synchronousSubtreeScan}`);
+}
+if (!injectedSource.includes("records.forEach(applyMutation)")) throw new Error("Targeted mutation processing is missing");
 
 console.log("Direction and approval regressions: OK");

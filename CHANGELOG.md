@@ -2,6 +2,140 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.17 — 2026-08-11
+
+- Remove the remaining synchronous `querySelectorAll(BLOCKS)` initial scan proven by heartbeat logs to freeze the renderer.
+- Replace initial and mutation subtree scans with an incremental breadth-first traversal queue.
+- Process at most 64 DOM nodes per batch and yield for 16 ms before continuing.
+- Never run descendant block/editor queries on newly added React subtrees.
+- Detect approval controls during the same bounded traversal instead of rescanning every mutation subtree.
+- Preserve targeted character-data and live-editor direction updates.
+
+## 0.5.16 — 2026-08-11
+
+- Remove the nested document-preview scan introduced with broad `prose`, `markdown`, `artifact`, and `file-preview` class-substring selectors.
+- Collect direction candidates with one document-wide block query, then perform scope checks inside cancellable batches.
+- Keep file-preview support through bounded structural selectors such as `article`, `role=document`, and relevant `data-testid` values.
+- Stop font completion and RTL startup from triggering the initial scan before renderer health is proven.
+- Require one successful renderer heartbeat before scheduling the initial direction pass.
+- Log the initial-scan command separately so startup, observer installation, and scanning have distinct diagnostic boundaries.
+
+## 0.5.15 — 2026-08-11
+
+- Split renderer activation into independently logged bootstrap, font, and RTL stages.
+- Do not install observers or scan content until the bootstrap and font-transfer commands have returned.
+- Remove the large Base64 `@font-face` stylesheet and the universal `body *` font selector.
+- Keep local FontFace binary loading while applying the family through inherited CSS variables and the body root.
+- Log every font chunk with command latency and success/failure state.
+- Add a two-second privacy-safe renderer heartbeat with counters for mutations, candidates, batches, applies, and execution timings.
+
+## 0.5.14 — 2026-08-11
+
+- Replace the last synchronous whole-page direction pass with cancellable 32-element batches.
+- Stop reading `innerText` during scans because it forces repeated Chromium layout calculations.
+- Deduplicate overlapping message, main-view, and document-preview candidates before processing.
+- Return control to the ChatGPT renderer between every small direction batch.
+- Add explicit diagnostic milestones for the start and completion of the Vazirmatn transfer.
+
+## 0.5.13 — 2026-08-11
+
+- Remove the renderer-wide 750 ms scan that could freeze ChatGPT after activation.
+- Stop rescanning the entire document after every DOM mutation, class change, and click.
+- Process only newly added or directly changed message and editor nodes.
+- Keep short bounded refreshes only for initial activation, focus, navigation, and manual repair.
+- Apply approval-card direction to complete text regions while leaving Allow/Deny controls independent.
+
+## 0.5.12 — 2026-08-11
+
+- Give ChatGPT's normal launch eighteen seconds to finish account and sidebar initialization before the private-pipe relaunch.
+- Add a twelve-second no-touch grace period inside the renderer before installing RTL or Vazirmatn.
+- Detect ChatGPT's current role-status skeletons and visible geometric sidebar placeholders.
+- Require the complete interface to remain loader-free and stable before injection.
+- Record loader and placeholder counts in the private diagnostic log while waiting.
+
+## 0.5.11 — 2026-08-10
+
+- Enforce a single running BidiFix instance and terminate stale older instances before activation.
+- Add a cross-process file lock to prevent two versions from controlling ChatGPT simultaneously.
+- Stop automatic recovery after a private-pipe closure; require an explicit manual restart instead of entering a restart loop.
+- Remove force-termination of ChatGPT and abort safely if graceful shutdown does not complete.
+
+## 0.5.10 — 2026-08-10
+
+- Warm-launch ChatGPT normally before the first pipe-managed restart so account services can initialize.
+- Debounce detected ChatGPT launches for six seconds instead of terminating the bootstrap process immediately.
+- Allow helper services two seconds to release profile resources after ChatGPT exits.
+- Select exactly one visible, full-size primary renderer and ignore auxiliary internal surfaces.
+- Wait until the composer is present and visible loading indicators are gone before applying RTL or Vazirmatn.
+
+## 0.5.9 — 2026-08-10
+
+- Add a periodic connection monitor so a ChatGPT launch cannot be missed by a one-shot macOS notification.
+- Recover a closed private pipe automatically with a bounded restart policy.
+- Refuse to launch a second uninstrumented ChatGPT instance if the previous process did not close.
+- Display the actual installed BidiFix version in Persian digits inside the menu.
+- Detect current approval cards from their Allow/Deny actions and apply direction to Persian leaf text.
+
+## 0.5.8 — 2026-08-09
+
+- Leave ChatGPT's bootstrap and loading screens untouched.
+- Wait for a complete document and recognizable main ChatGPT surface before injecting direction or font code.
+- Ignore internal page targets that never expose the main interface.
+- Record readiness decisions in the private diagnostic log.
+
+## 0.5.7 — 2026-08-09
+
+- Mark renderer installation complete only after every direction and font API is available.
+- Recover automatically from a partially installed renderer script.
+- Add a private rotating local diagnostic log with menu actions to view or clear it.
+- Use right-to-left layout for the BidiFix status menu.
+
+## 0.5.6 — 2026-08-09
+
+- Treat a missing renderer font runtime as an error instead of a silent success.
+- Aggregate font results across ChatGPT's internal page targets without allowing an unavailable target to report "default font" while the preference is enabled.
+- Show the renderer's actual font failure directly in the menu item.
+
+## 0.5.5 — 2026-08-09
+
+- Wait for the renderer document before running the direction script at page startup.
+- Retry transient renderer initialization failures without closing the private pipe.
+- Keep activation errors separate from transport failures so ChatGPT remains connected.
+
+## 0.5.4 — 2026-08-09
+
+- Transfer the bundled font to ChatGPT in small ordered chunks instead of one oversized command.
+- Detect JavaScript exceptions returned by the renderer instead of reporting a false success.
+- Reapply the font after a renderer page load and show an actionable font error in the menu.
+
+## 0.5.3 — 2026-08-09
+
+- Use the font's exact internal family name for both FontFace and CSS matching.
+- Keep a CSS font-face fallback alongside direct binary FontFace loading.
+- Move renderer font verification to a delayed controller query instead of an in-page promise.
+- Log and display the real loaded/computed font state rather than failing silently.
+
+## 0.5.2 — 2026-08-09
+
+- Apply direction to ordered and unordered list containers so Persian list markers stay on the right.
+- Replace the variable font with the more broadly compatible static Vazirmatn webfont.
+- Override ChatGPT font variables in addition to element-level font styles.
+- Verify the loaded face and computed font inside the renderer, and expose a visible menu status when font activation fails.
+
+## 0.5.1 — 2026-08-07
+
+- Load the bundled Vazirmatn file through the CSS Font Loading API as binary data.
+- Avoid the ChatGPT renderer's font URL policy while keeping the font fully local and scoped to ChatGPT.
+- Prevent a delayed font load from overriding a newer off/on menu choice.
+
+## 0.5.0 — 2026-08-07
+
+- Reapply direction immediately after React render and hydration phases without requiring a click or focus change.
+- Observe relevant layout-state changes and add a bounded post-render refresh plus a low-frequency safety refresh.
+- Make the menu's manual refresh act on already attached ChatGPT renderer sessions.
+- Bundle the Vazirmatn variable font locally under the SIL Open Font License.
+- Enable Vazirmatn by default and add a persistent menu toggle for returning to ChatGPT's default font.
+
 ## 0.4.1 — 2026-08-05
 
 - Add an independent BidiFix RTL app icon combining an astronaut visor with left-pointing RTL flow lines.

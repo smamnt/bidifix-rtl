@@ -30,6 +30,8 @@ for ARCH in arm64 x86_64; do
     -framework Foundation \
     -framework ServiceManagement \
     "$PROJECT_DIR/Sources/DirectionScript.swift" \
+    "$PROJECT_DIR/Sources/DiagnosticLog.swift" \
+    "$PROJECT_DIR/Sources/SingleInstanceGuard.swift" \
     "$PROJECT_DIR/Sources/CDPPipeController.swift" \
     "$PROJECT_DIR/Sources/AppDelegate.swift" \
     "$PROJECT_DIR/Sources/main.swift" \
@@ -40,6 +42,8 @@ done
 lipo -create "$WORK_DIR/BidiFix-arm64" "$WORK_DIR/BidiFix-x86_64" -output "$MACOS_DIR/BidiFix"
 cp "$PROJECT_DIR/Info.plist" "$CONTENTS_DIR/Info.plist"
 cp "$PROJECT_DIR/Assets/AppIcon.icns" "$CONTENTS_DIR/Resources/AppIcon.icns"
+cp "$PROJECT_DIR/Assets/Fonts/Vazirmatn-Regular.woff2" "$CONTENTS_DIR/Resources/Vazirmatn-Regular.woff2"
+cp "$PROJECT_DIR/Assets/Fonts/Vazirmatn-OFL.txt" "$CONTENTS_DIR/Resources/Vazirmatn-OFL.txt"
 chmod +x "$MACOS_DIR/BidiFix"
 
 if [[ "$SIGNING_IDENTITY" == "-" ]]; then

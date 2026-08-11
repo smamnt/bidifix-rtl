@@ -3,17 +3,41 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.4.0";
-  if (window.__bidiFixVersion === VERSION) {
-    if (typeof window.__bidiFixRefreshBurst === "function") window.__bidiFixRefreshBurst();
-    else window.__bidiFixRefresh?.();
+  const VERSION = "0.5.17";
+  const installationComplete =
+    typeof window.__bidiFixRefreshBurst === "function" &&
+    typeof window.__bidiFixSetFont === "function" &&
+    typeof window.__bidiFixStartDirection === "function" &&
+    typeof window.__bidiFixDiagnosticsSnapshot === "function" &&
+    typeof window.__bidiFixBeginFontTransfer === "function" &&
+    typeof window.__bidiFixAppendFontChunk === "function" &&
+    typeof window.__bidiFixFinishFontTransfer === "function";
+  if (window.__bidiFixVersion === VERSION && installationComplete) {
     return "already-installed";
   }
-  window.__bidiFixVersion = VERSION;
   window.__bidiFixObserver?.disconnect?.();
   window.__bidiFixEventController?.abort?.();
+  window.clearInterval?.(window.__bidiFixRenderInterval);
+  window.__bidiFixRuntimeStarted = false;
+  const diagnostics = window.__bidiFixDiagnostics = {
+    version: VERSION,
+    stage: "bootstrap",
+    installedAt: Date.now(),
+    runtimeStartedAt: 0,
+    refreshCount: 0,
+    applyCount: 0,
+    editorApplyCount: 0,
+    mutationCallbacks: 0,
+    mutationRecords: 0,
+    batchCount: 0,
+    lastCandidateCount: 0,
+    lastCollectionMs: 0,
+    maxBatchMs: 0
+  };
 
   const STYLE_ID = "bidifix-local-style";
+  const FONT_STYLE_ID = "bidifix-vazirmatn-style";
+  const FONT_ATTR = "data-bidifix-font";
   const ATTR = "data-bidifix-direction";
   const EDITOR_ATTR = "data-bidifix-editor-direction";
   const ROOTS = [
@@ -34,15 +58,10 @@ enum DirectionScript {
     "[role='document']",
     "[data-testid*='artifact']",
     "[data-testid*='file-preview']",
-    "[data-testid*='markdown-preview']",
-    "[class*='artifact']",
-    "[class*='file-preview']",
-    "[class*='markdown-preview']",
-    "[class*='markdown']",
-    "[class*='prose']"
+    "[data-testid*='markdown-preview']"
   ].join(",");
-  const BLOCKS = "p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,button,label,[role='button'],[role='heading'],[role='alert'],.whitespace-pre-wrap";
-  const DOCUMENT_BLOCKS = "p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,.whitespace-pre-wrap";
+  const BLOCKS = "p,ol,ul,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dd,dt,figcaption,button,label,[role='button'],[role='heading'],[role='alert'],.whitespace-pre-wrap";
+  const APPROVAL_ACTION_PATTERN = /^(allow|deny|approve|reject|continue|run|اجازه|تأیید|رد)/i;
 
   const css = `
     [${ATTR}="rtl"] { direction: rtl !important; text-align: right !important; unicode-bidi: isolate !important; }
@@ -52,6 +71,14 @@ enum DirectionScript {
     }
     [${EDITOR_ATTR}="ltr"], [${EDITOR_ATTR}="ltr"] > *, [${EDITOR_ATTR}="ltr"] p {
       direction: ltr !important; text-align: left !important; unicode-bidi: isolate !important;
+    }
+    ol[${ATTR}="rtl"], ul[${ATTR}="rtl"] {
+      direction: rtl !important; text-align: right !important;
+      padding-left: 0 !important; padding-right: 1.5rem !important;
+    }
+    ol[${ATTR}="ltr"], ul[${ATTR}="ltr"] {
+      direction: ltr !important; text-align: left !important;
+      padding-right: 0 !important; padding-left: 1.5rem !important;
     }
     pre, code, kbd, samp, [${ATTR}] pre, [${ATTR}] code, [${ATTR}] kbd, [${ATTR}] samp {
       direction: ltr !important; text-align: left !important; unicode-bidi: isolate !important;
@@ -65,7 +92,111 @@ enum DirectionScript {
       style.id = STYLE_ID;
       (document.head || document.documentElement).appendChild(style);
     }
-    style.textContent = css;
+    if (style.textContent !== css) style.textContent = css;
+  }
+
+  function ensureFontStyle() {
+    const fontCSS = `
+      html[${FONT_ATTR}="vazirmatn"] {
+        --font-sans: "Vazirmatn", sans-serif !important;
+        --font-serif: "Vazirmatn", sans-serif !important;
+      }
+      html[${FONT_ATTR}="vazirmatn"] body {
+        font-family: "Vazirmatn", sans-serif !important;
+      }
+    `;
+    let style = document.getElementById(FONT_STYLE_ID);
+    if (!style) {
+      style = document.createElement("style");
+      style.id = FONT_STYLE_ID;
+      (document.head || document.documentElement).appendChild(style);
+    }
+    if (style.textContent !== fontCSS) style.textContent = fontCSS;
+  }
+
+  function decodeFontData(fontDataURL) {
+    const comma = fontDataURL.indexOf(",");
+    if (comma < 0) throw new Error("Invalid bundled font data");
+    const binary = window.atob(fontDataURL.slice(comma + 1));
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return bytes.buffer;
+  }
+
+  async function loadBundledFont(fontDataURL) {
+    if (window.__bidiFixVazirmatnFace?.status === "loaded") return window.__bidiFixVazirmatnFace;
+    const face = new FontFace(
+      "Vazirmatn",
+      decodeFontData(fontDataURL)
+    );
+    const loadedFace = await face.load();
+    document.fonts.add(loadedFace);
+    window.__bidiFixVazirmatnFace = loadedFace;
+    return loadedFace;
+  }
+
+  function fontStatus() {
+    const sample = document.querySelector("main p,main li,[role='main'] p,[role='main'] li") || document.body;
+    const computedFamily = sample ? getComputedStyle(sample).fontFamily : "";
+    const desired = Boolean(window.__bidiFixVazirmatnDesired);
+    const faceLoaded = window.__bidiFixVazirmatnFace?.status === "loaded";
+    return {
+      desired,
+      enabled: Boolean(desired && faceLoaded && computedFamily.includes("Vazirmatn")),
+      faceStatus: window.__bidiFixVazirmatnFace?.status || "missing",
+      computedFamily,
+      error: window.__bidiFixFontError || ""
+    };
+  }
+
+  function setFont(enabled, fontDataURL) {
+    if (fontDataURL) window.__bidiFixVazirmatnDataURL = fontDataURL;
+    const dataURL = window.__bidiFixVazirmatnDataURL || "";
+    const request = (window.__bidiFixFontRequest || 0) + 1;
+    window.__bidiFixFontRequest = request;
+    window.__bidiFixVazirmatnDesired = Boolean(enabled && dataURL);
+    ensureFontStyle();
+
+    if (!window.__bidiFixVazirmatnDesired) {
+      document.documentElement.removeAttribute(FONT_ATTR);
+      window.__bidiFixVazirmatnEnabled = false;
+      return;
+    }
+
+    loadBundledFont(dataURL).then(() => {
+      if (window.__bidiFixFontRequest !== request || !window.__bidiFixVazirmatnDesired) return;
+      document.documentElement.setAttribute(FONT_ATTR, "vazirmatn");
+      window.__bidiFixVazirmatnEnabled = true;
+      window.__bidiFixFontError = null;
+    }).catch(error => {
+      if (window.__bidiFixFontRequest !== request) return;
+      document.documentElement.removeAttribute(FONT_ATTR);
+      window.__bidiFixVazirmatnEnabled = false;
+      window.__bidiFixFontError = String(error);
+    });
+  }
+
+  function beginFontTransfer(transferID, enabled) {
+    window.__bidiFixFontTransfer = { id: String(transferID), enabled: Boolean(enabled), chunks: [] };
+    return true;
+  }
+
+  function appendFontChunk(transferID, chunk) {
+    const transfer = window.__bidiFixFontTransfer;
+    if (!transfer || !Array.isArray(transfer.chunks)) throw new Error("Font transfer was not started");
+    if (transfer.id !== String(transferID)) throw new Error("Font transfer was superseded");
+    transfer.chunks.push(String(chunk || ""));
+    return transfer.chunks.length;
+  }
+
+  function finishFontTransfer(transferID) {
+    const transfer = window.__bidiFixFontTransfer;
+    if (!transfer || !Array.isArray(transfer.chunks)) throw new Error("Font transfer is incomplete");
+    if (transfer.id !== String(transferID)) throw new Error("Font transfer was superseded");
+    const dataURL = "data:font/woff2;base64," + transfer.chunks.join("");
+    delete window.__bidiFixFontTransfer;
+    setFont(transfer.enabled, dataURL);
+    return true;
   }
 
   const rtlPattern = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/g;
@@ -98,11 +229,12 @@ enum DirectionScript {
     if ((tagName === "textarea" || tagName === "input") && typeof element.value === "string") {
       return element.value;
     }
-    return element?.innerText || element?.textContent || "";
+    return element?.textContent || "";
   }
 
   function apply(element) {
     if (!(element instanceof HTMLElement) || codeLike(element)) return;
+    diagnostics.applyCount += 1;
     const direction = directionFor(textFor(element));
     if (direction) {
       element.setAttribute(ATTR, direction);
@@ -115,6 +247,7 @@ enum DirectionScript {
 
   function applyEditor(editor) {
     if (!(editor instanceof HTMLElement)) return;
+    diagnostics.editorApplyCount += 1;
     const direction = directionFor(textFor(editor));
     if (direction) {
       editor.setAttribute(EDITOR_ATTR, direction);
@@ -123,6 +256,42 @@ enum DirectionScript {
       editor.removeAttribute(EDITOR_ATTR);
       editor.removeAttribute("dir");
     }
+  }
+
+  function approvalCardFor(button) {
+    let candidate = button?.parentElement || null;
+    for (let depth = 0; candidate && depth < 9; depth += 1, candidate = candidate.parentElement) {
+      const actionCount = Array.from(candidate.querySelectorAll("button")).filter(item =>
+        APPROVAL_ACTION_PATTERN.test(textFor(item).trim())
+      ).length;
+      const hasRTLText = firstRTLPattern.test(textFor(candidate));
+      if (actionCount >= 2 && hasRTLText) return candidate;
+    }
+    return null;
+  }
+
+  function applyApprovalCards() {
+    const cards = new Set();
+    document.querySelectorAll("button").forEach(button => {
+      if (!APPROVAL_ACTION_PATTERN.test(textFor(button).trim())) return;
+      const card = approvalCardFor(button);
+      if (card) cards.add(card);
+    });
+    cards.forEach(card => {
+      const regions = [];
+      const collectRegions = element => {
+        if (!(element instanceof HTMLElement) || codeLike(element)) return;
+        const buttons = Array.from(element.querySelectorAll("button"));
+        if (buttons.length) {
+          Array.from(element.children).forEach(collectRegions);
+          return;
+        }
+        if (textFor(element).trim()) regions.push(element);
+      };
+      Array.from(card.children).forEach(collectRegions);
+      regions.forEach(apply);
+      card.querySelectorAll("button").forEach(apply);
+    });
   }
 
   function inDirectionScope(element) {
@@ -142,81 +311,155 @@ enum DirectionScript {
     record.addedNodes?.forEach(node => {
       const element = node instanceof Element ? node : node.parentElement;
       if (!element) return;
-
-      if (element.matches(EDITORS)) applyEditor(element);
-      element.querySelectorAll?.(EDITORS).forEach(applyEditor);
-
-      if (element.matches(BLOCKS) && inDirectionScope(element)) apply(element);
-      element.querySelectorAll?.(BLOCKS).forEach(block => {
-        if (inDirectionScope(block)) apply(block);
-      });
+      enqueueSubtree(element);
     });
+  }
+
+  let traversalQueue = [];
+  let traversalHead = 0;
+  let traversalSeen = new WeakSet();
+  let traversalScheduled = false;
+  let approvalCheckPending = false;
+
+  function enqueueSubtree(element) {
+    if (!(element instanceof HTMLElement) || traversalSeen.has(element)) return;
+    traversalSeen.add(element);
+    traversalQueue.push(element);
+    scheduleTraversal();
+  }
+
+  function scheduleTraversal() {
+    if (traversalScheduled) return;
+    traversalScheduled = true;
+    setTimeout(processTraversalBatch, 16);
+  }
+
+  function processTraversalBatch() {
+    traversalScheduled = false;
+    const batchStartedAt = performance.now();
+    let processed = 0;
+    while (traversalHead < traversalQueue.length && processed < 64) {
+      const element = traversalQueue[traversalHead++];
+      processed += 1;
+      if (element.matches(EDITORS)) applyEditor(element);
+      if (element.matches(BLOCKS) && inDirectionScope(element)) apply(element);
+      if (element.tagName === "BUTTON" && APPROVAL_ACTION_PATTERN.test(textFor(element).trim())) {
+        approvalCheckPending = true;
+      }
+      Array.from(element.children).forEach(child => {
+        if (child instanceof HTMLElement && !traversalSeen.has(child)) {
+          traversalSeen.add(child);
+          traversalQueue.push(child);
+        }
+      });
+    }
+    diagnostics.batchCount += 1;
+    diagnostics.lastCandidateCount += processed;
+    diagnostics.maxBatchMs = Math.max(
+      diagnostics.maxBatchMs,
+      Math.round((performance.now() - batchStartedAt) * 10) / 10
+    );
+    if (traversalHead < traversalQueue.length) {
+      scheduleTraversal();
+      return;
+    }
+    traversalQueue = [];
+    traversalHead = 0;
+    traversalSeen = new WeakSet();
+    if (approvalCheckPending) {
+      approvalCheckPending = false;
+      applyApprovalCards();
+    }
+    diagnostics.stage = "direction-running";
   }
 
   function refresh() {
     ensureStyle();
-    document.querySelectorAll(ROOTS).forEach(root => {
-      const blocks = Array.from(root.querySelectorAll(BLOCKS));
-      apply(root);
-      blocks.forEach(apply);
-    });
-    document.querySelectorAll(CONTENT_AREAS).forEach(area => {
-      area.querySelectorAll(BLOCKS).forEach(apply);
-    });
-    document.querySelectorAll(DOCUMENT_AREAS).forEach(area => {
-      if (area.matches(DOCUMENT_BLOCKS)) apply(area);
-      area.querySelectorAll(DOCUMENT_BLOCKS).forEach(apply);
-    });
-    document.querySelectorAll(EDITORS).forEach(applyEditor);
+    diagnostics.refreshCount += 1;
+    diagnostics.stage = "refresh-enqueueing";
+    const collectionStartedAt = performance.now();
+    const roots = document.querySelectorAll(`${CONTENT_AREAS},${ROOTS},${DOCUMENT_AREAS},${EDITORS}`);
+    diagnostics.lastCandidateCount = 0;
+    diagnostics.lastCollectionMs = Math.round((performance.now() - collectionStartedAt) * 10) / 10;
+    roots.forEach(enqueueSubtree);
+    diagnostics.stage = "refresh-traversing";
   }
 
   let burstGeneration = 0;
   function refreshBurst() {
     const generation = ++burstGeneration;
-    [0, 60, 180, 450, 900, 1600, 3000, 5000].forEach(delay => {
-      setTimeout(() => {
-        if (generation === burstGeneration) refresh();
-      }, delay);
-    });
+    setTimeout(() => {
+      if (generation === burstGeneration) refresh();
+    }, 0);
   }
 
-  let timer = null;
-  const schedule = () => {
-    if (timer !== null) return;
-    timer = setTimeout(() => {
-      timer = null;
-      refresh();
-    }, 80);
-  };
+  function startDirectionRuntime() {
+    if (window.__bidiFixRuntimeStarted) {
+      return window.__bidiFixDiagnosticsSnapshot();
+    }
+    const eventController = new AbortController();
+    const eventOptions = { capture: true, signal: eventController.signal };
+    window.__bidiFixEventController = eventController;
 
-  const eventController = new AbortController();
-  const eventOptions = { capture: true, signal: eventController.signal };
-  window.__bidiFixEventController = eventController;
+    document.addEventListener("input", event => {
+      const editor = event.target instanceof Element ? event.target.closest(EDITORS) : null;
+      if (editor) applyEditor(editor);
+    }, eventOptions);
+    document.addEventListener("click", event => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']")) {
+        setTimeout(applyApprovalCards, 0);
+      }
+    }, eventOptions);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshBurst();
+    }, { signal: eventController.signal });
+    window.addEventListener("focus", refreshBurst, { signal: eventController.signal });
+    window.addEventListener("popstate", refreshBurst, { signal: eventController.signal });
 
-  document.addEventListener("input", event => {
-    const editor = event.target instanceof Element ? event.target.closest(EDITORS) : null;
-    if (editor) applyEditor(editor);
-    schedule();
-  }, eventOptions);
-  document.addEventListener("click", refreshBurst, eventOptions);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshBurst();
-  }, { signal: eventController.signal });
-  window.addEventListener("focus", refreshBurst, { signal: eventController.signal });
-  window.addEventListener("popstate", refreshBurst, { signal: eventController.signal });
-
-  window.__bidiFixObserver = new MutationObserver(records => {
-    records.forEach(applyMutation);
-    schedule();
-  });
-  window.__bidiFixObserver.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
+    window.__bidiFixObserver = new MutationObserver(records => {
+      diagnostics.mutationCallbacks += 1;
+      diagnostics.mutationRecords += records.length;
+      records.forEach(applyMutation);
+    });
+    window.__bidiFixObserver.observe(document.documentElement, {
+      childList: true,
+      characterData: true,
+      subtree: true
+    });
+    window.__bidiFixRuntimeStarted = true;
+    diagnostics.stage = "direction-running";
+    diagnostics.runtimeStartedAt = Date.now();
+    return window.__bidiFixDiagnosticsSnapshot();
+  }
 
   window.__bidiFixRefresh = refresh;
   window.__bidiFixRefreshBurst = refreshBurst;
+  window.__bidiFixSetFont = setFont;
+  window.__bidiFixStartDirection = startDirectionRuntime;
+  window.__bidiFixBeginFontTransfer = beginFontTransfer;
+  window.__bidiFixAppendFontChunk = appendFontChunk;
+  window.__bidiFixFinishFontTransfer = finishFontTransfer;
+  window.__bidiFixFontStatus = fontStatus;
   window.__bidiFixDirectionForTest = directionFor;
   window.__bidiFixTextForTest = textFor;
-  refreshBurst();
-  return "installed";
+  window.__bidiFixApplyApprovalCardsForTest = applyApprovalCards;
+  window.__bidiFixRenderInterval = null;
+  window.__bidiFixDiagnosticsSnapshot = () => ({ ...diagnostics, now: Date.now() });
+  window.__bidiFixVersion = VERSION;
+  diagnostics.stage = "bootstrap-installed";
+  return window.__bidiFixDiagnosticsSnapshot();
 })();
 """#
+
+    static func fontConfigurationSource(enabled: Bool) -> String {
+        "window.__bidiFixSetFont?.(\(enabled ? "true" : "false"), \"\");"
+    }
+
+    static func javascriptString(_ value: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: [value]),
+              let json = String(data: data, encoding: .utf8),
+              json.count >= 2 else { return "\"\"" }
+        return String(json.dropFirst().dropLast())
+    }
 }

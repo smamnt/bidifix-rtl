@@ -14,6 +14,7 @@ Free and open-source Persian RTL support for the ChatGPT desktop app on macOS.
 - Keeps Persian paragraphs RTL even when they begin with an English word.
 - Handles approval and permission cards.
 - Keeps code, keyboard input, and technical blocks LTR.
+- Applies the bundled Vazirmatn font by default, with a menu option to restore ChatGPT's default font.
 - Limits all visual changes to the ChatGPT desktop app.
 - Can start quietly at macOS login and activate automatically when the user opens ChatGPT.
 
@@ -45,6 +46,8 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for details.
 
 BidiFix RTL is a menu-bar utility and does not open a main window.
 
+Use **استفاده از فونت وزیرمتن** in the BidiFix menu to enable or disable the bundled font. The preference is saved locally.
+
 ## Build and test
 
 ```sh
@@ -59,6 +62,8 @@ Local builds use an ad-hoc signature and are intended for testing. A public bina
 BidiFix RTL مشکل به‌هم‌ریختگی متن‌های ترکیبی فارسی و انگلیسی را فقط داخل برنامهٔ دسکتاپ ChatGPT در macOS اصلاح می‌کند. ورودی کاربر، پاسخ‌ها و کارت‌های درخواست اجازه به‌صورت بلوکی جهت‌دهی می‌شوند و کدها چپ‌به‌راست باقی می‌مانند.
 
 این ابزار رایگان، متن‌باز و کاملاً محلی است؛ محتوای گفتگو را جمع‌آوری، ذخیره یا ارسال نمی‌کند و هیچ تغییری در فایل‌های برنامهٔ ChatGPT ایجاد نمی‌کند. اجرای خودکار فقط با اجازهٔ یک‌بارهٔ کاربر از طریق Login Items رسمی macOS فعال می‌شود و هر زمان از منوی BidiFix یا تنظیمات سیستم قابل خاموش‌کردن است.
+
+فونت وزیرمتن به‌صورت محلی همراه BidiFix ارائه می‌شود و به‌طور پیش‌فرض روی محتوای ChatGPT فعال است. برای بازگشت به فونت اصلی برنامه، از منوی BidiFix تیک گزینهٔ **استفاده از فونت وزیرمتن** را بردارید. انتخاب شما روی همین مک ذخیره می‌شود و فقط داخل برنامهٔ ChatGPT اثر دارد.
 
 ### پیش‌نیازها
 
@@ -87,5 +92,7 @@ Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.m
 ## License and independence
 
 Released under the [MIT License](LICENSE).
+
+The bundled Vazirmatn font is distributed separately under the [SIL Open Font License 1.1](Assets/Fonts/Vazirmatn-OFL.txt).
 
 BidiFix RTL is an independent community project. It is not created, endorsed, certified, or supported by OpenAI. ChatGPT and OpenAI are trademarks of their respective owner. The project does not use the OpenAI logo.

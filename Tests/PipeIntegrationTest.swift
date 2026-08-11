@@ -8,8 +8,15 @@ struct PipeIntegrationTest {
             exit(2)
         }
         let activated = DispatchSemaphore(value: 0)
-        let controller = CDPPipeController()
-        controller.onActivation = { activated.signal() }
+        let activationLock = NSLock()
+        var activationCount = 0
+        let controller = CDPPipeController(startupGraceSeconds: 0, readinessStableSeconds: 0)
+        controller.onActivation = {
+            activationLock.lock()
+            activationCount += 1
+            activationLock.unlock()
+            activated.signal()
+        }
         controller.onError = { error in fputs("pipe error: \(error)\n", stderr) }
         do {
             try controller.launch(executablePath: CommandLine.arguments[1])
@@ -20,6 +27,14 @@ struct PipeIntegrationTest {
         guard activated.wait(timeout: .now() + 5) == .success else {
             fputs("injection handshake timed out\n", stderr)
             exit(4)
+        }
+        Thread.sleep(forTimeInterval: 0.4)
+        activationLock.lock()
+        let finalActivationCount = activationCount
+        activationLock.unlock()
+        guard finalActivationCount == 1 else {
+            fputs("expected one primary renderer injection, got \(finalActivationCount)\n", stderr)
+            exit(5)
         }
         controller.close()
         print("Private pipe integration: OK")
