@@ -80,7 +80,7 @@ if (capturedStyle.textContent.includes("unicode-bidi: plaintext")) {
 for (const selector of ["[role='dialog']", "[role='alertdialog']", "[data-testid*='approval']", "[data-testid*='permission']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Approval selector missing: ${selector}`);
 }
-for (const approvalPattern of ["APPROVAL_ACTION_PATTERN", "approvalCardFor", "applyApprovalCards", "actionCount >= 2", "hasTextBearingChild"]) {
+for (const approvalPattern of ["APPROVAL_ACTION_PATTERN", "approvalCardFor", "applyApprovalCards", "actionCount >= 2", "collectRegions", "regions.forEach(apply)"]) {
   if (!injectedSource.includes(approvalPattern)) throw new Error(`Current approval-card detection missing: ${approvalPattern}`);
 }
 
@@ -130,11 +130,12 @@ if (!injectedSource.includes("records.forEach(applyMutation)")) {
 if (injectedSource.includes("clearTimeout(timer)")) {
   throw new Error("Streaming direction updates were changed back to trailing debounce");
 }
-for (const trigger of ["refreshBurst();", 'addEventListener("click", refreshBurst', 'addEventListener("focus", refreshBurst', 'addEventListener("popstate", refreshBurst']) {
+for (const trigger of ["refreshBurst();", 'addEventListener("focus", refreshBurst', 'addEventListener("popstate", refreshBurst']) {
   if (!injectedSource.includes(trigger)) throw new Error(`Automatic refresh trigger missing: ${trigger}`);
 }
-for (const renderTrigger of ["refreshAfterRender()", "attributes: true", "__bidiFixRenderInterval", "requestAnimationFrame"]) {
-  if (!injectedSource.includes(renderTrigger)) throw new Error(`Render-independent refresh missing: ${renderTrigger}`);
+for (const forbiddenHotLoop of ["setInterval?.(() =>", "refreshAfterRender()", "attributes: true", 'addEventListener("click", refreshBurst']) {
+  if (injectedSource.includes(forbiddenHotLoop)) throw new Error(`Renderer-freezing refresh loop returned: ${forbiddenHotLoop}`);
 }
+if (!injectedSource.includes("records.forEach(applyMutation)")) throw new Error("Targeted mutation processing is missing");
 
 console.log("Direction and approval regressions: OK");

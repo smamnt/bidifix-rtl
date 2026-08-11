@@ -2,6 +2,14 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.13 — 2026-08-11
+
+- Remove the renderer-wide 750 ms scan that could freeze ChatGPT after activation.
+- Stop rescanning the entire document after every DOM mutation, class change, and click.
+- Process only newly added or directly changed message and editor nodes.
+- Keep short bounded refreshes only for initial activation, focus, navigation, and manual repair.
+- Apply approval-card direction to complete text regions while leaving Allow/Deny controls independent.
+
 ## 0.5.12 — 2026-08-11
 
 - Give ChatGPT's normal launch eighteen seconds to finish account and sidebar initialization before the private-pipe relaunch.

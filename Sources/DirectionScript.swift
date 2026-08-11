@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.12";
+  const VERSION = "0.5.13";
   const installationComplete =
     typeof window.__bidiFixRefreshBurst === "function" &&
     typeof window.__bidiFixSetFont === "function" &&
@@ -278,11 +278,19 @@ enum DirectionScript {
       if (card) cards.add(card);
     });
     cards.forEach(card => {
-      card.querySelectorAll("p,li,blockquote,h1,h2,h3,h4,h5,h6,label,button,div,span").forEach(element => {
+      const regions = [];
+      const collectRegions = element => {
         if (!(element instanceof HTMLElement) || codeLike(element)) return;
-        const hasTextBearingChild = Array.from(element.children).some(child => textFor(child).trim().length > 0);
-        if (!hasTextBearingChild) apply(element);
-      });
+        const buttons = Array.from(element.querySelectorAll("button"));
+        if (buttons.length) {
+          Array.from(element.children).forEach(collectRegions);
+          return;
+        }
+        if (textFor(element).trim()) regions.push(element);
+      };
+      Array.from(card.children).forEach(collectRegions);
+      regions.forEach(apply);
+      card.querySelectorAll("button").forEach(apply);
     });
   }
 
@@ -335,36 +343,11 @@ enum DirectionScript {
   let burstGeneration = 0;
   function refreshBurst() {
     const generation = ++burstGeneration;
-    [0, 60, 180, 450, 900, 1600, 3000, 5000].forEach(delay => {
+    [0, 120, 500].forEach(delay => {
       setTimeout(() => {
         if (generation === burstGeneration) refresh();
       }, delay);
     });
-  }
-
-  let timer = null;
-  const schedule = () => {
-    if (timer !== null) return;
-    timer = setTimeout(() => {
-      timer = null;
-      refresh();
-    }, 80);
-  };
-
-  let renderRefreshPending = false;
-  function refreshAfterRender() {
-    if (renderRefreshPending) return;
-    renderRefreshPending = true;
-    const afterFirstPaint = () => {
-      refresh();
-      window.requestAnimationFrame?.(() => refresh());
-      setTimeout(() => {
-        refresh();
-        renderRefreshPending = false;
-      }, 180);
-    };
-    if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(afterFirstPaint);
-    else setTimeout(afterFirstPaint, 0);
   }
 
   const eventController = new AbortController();
@@ -374,9 +357,13 @@ enum DirectionScript {
   document.addEventListener("input", event => {
     const editor = event.target instanceof Element ? event.target.closest(EDITORS) : null;
     if (editor) applyEditor(editor);
-    schedule();
   }, eventOptions);
-  document.addEventListener("click", refreshBurst, eventOptions);
+  document.addEventListener("click", event => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']")) {
+      setTimeout(applyApprovalCards, 0);
+    }
+  }, eventOptions);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) refreshBurst();
   }, { signal: eventController.signal });
@@ -385,14 +372,16 @@ enum DirectionScript {
 
   window.__bidiFixObserver = new MutationObserver(records => {
     records.forEach(applyMutation);
-    schedule();
-    refreshAfterRender();
+    const approvalChanged = records.some(record => Array.from(record.addedNodes || []).some(node => {
+      const element = node instanceof Element ? node : node.parentElement;
+      return Boolean(element?.matches?.("button,[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']") ||
+        element?.querySelector?.("button,[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']"));
+    }));
+    if (approvalChanged) applyApprovalCards();
   });
   window.__bidiFixObserver.observe(document.documentElement, {
     childList: true,
     characterData: true,
-    attributes: true,
-    attributeFilter: ["class", "data-state", "aria-busy", "aria-hidden", "hidden"],
     subtree: true
   });
 
@@ -406,9 +395,7 @@ enum DirectionScript {
   window.__bidiFixDirectionForTest = directionFor;
   window.__bidiFixTextForTest = textFor;
   window.__bidiFixApplyApprovalCardsForTest = applyApprovalCards;
-  window.__bidiFixRenderInterval = window.setInterval?.(() => {
-    if (!document.hidden) refresh();
-  }, 750);
+  window.__bidiFixRenderInterval = null;
   window.__bidiFixVersion = VERSION;
   refreshBurst();
   return "installed";
