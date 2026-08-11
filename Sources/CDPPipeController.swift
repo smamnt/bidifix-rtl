@@ -384,6 +384,7 @@ final class CDPPipeController {
             return
         }
 
+        DiagnosticLog.shared.write("انتقال فونت وزیرمتن به رابط آغاز شد")
         let transferID = "\(sessionID)-\(generation)"
         let encodedTransferID = DirectionScript.javascriptString(transferID)
         var expressions = ["""
@@ -416,6 +417,7 @@ final class CDPPipeController {
     ) {
         guard fontTransferGeneration[sessionID] == generation else { return }
         guard index < expressions.count else {
+            DiagnosticLog.shared.write("انتقال فونت وزیرمتن کامل شد؛ بررسی نتیجه زمان‌بندی شد")
             scheduleFontStatusCheckLocked(sessionID: sessionID)
             return
         }

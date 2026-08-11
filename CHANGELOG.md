@@ -2,6 +2,14 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.14 — 2026-08-11
+
+- Replace the last synchronous whole-page direction pass with cancellable 32-element batches.
+- Stop reading `innerText` during scans because it forces repeated Chromium layout calculations.
+- Deduplicate overlapping message, main-view, and document-preview candidates before processing.
+- Return control to the ChatGPT renderer between every small direction batch.
+- Add explicit diagnostic milestones for the start and completion of the Vazirmatn transfer.
+
 ## 0.5.13 — 2026-08-11
 
 - Remove the renderer-wide 750 ms scan that could freeze ChatGPT after activation.

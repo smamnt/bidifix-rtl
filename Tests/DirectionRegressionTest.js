@@ -127,6 +127,12 @@ if (!injectedSource.includes("document.querySelectorAll(DOCUMENT_AREAS)")) {
 if (!injectedSource.includes("records.forEach(applyMutation)")) {
   throw new Error("Streaming mutations are not processed immediately");
 }
+for (const performancePattern of ["refreshWorkGeneration", "index + 32", "setTimeout(processBatch, 16)", "const candidates = new Set()"] ) {
+  if (!injectedSource.includes(performancePattern)) throw new Error(`Chunked refresh contract missing: ${performancePattern}`);
+}
+if (injectedSource.includes("element?.innerText")) {
+  throw new Error("Layout-forcing innerText must not be used while scanning ChatGPT");
+}
 if (injectedSource.includes("clearTimeout(timer)")) {
   throw new Error("Streaming direction updates were changed back to trailing debounce");
 }

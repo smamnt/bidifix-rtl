@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.13";
+  const VERSION = "0.5.14";
   const installationComplete =
     typeof window.__bidiFixRefreshBurst === "function" &&
     typeof window.__bidiFixSetFont === "function" &&
@@ -231,7 +231,7 @@ enum DirectionScript {
     if ((tagName === "textarea" || tagName === "input") && typeof element.value === "string") {
       return element.value;
     }
-    return element?.innerText || element?.textContent || "";
+    return element?.textContent || "";
   }
 
   function apply(element) {
@@ -322,32 +322,43 @@ enum DirectionScript {
     });
   }
 
+  let refreshWorkGeneration = 0;
   function refresh() {
     ensureStyle();
+    const generation = ++refreshWorkGeneration;
+    const candidates = new Set();
     document.querySelectorAll(ROOTS).forEach(root => {
-      const blocks = Array.from(root.querySelectorAll(BLOCKS));
-      apply(root);
-      blocks.forEach(apply);
+      root.querySelectorAll(BLOCKS).forEach(block => candidates.add(block));
     });
     document.querySelectorAll(CONTENT_AREAS).forEach(area => {
-      area.querySelectorAll(BLOCKS).forEach(apply);
+      area.querySelectorAll(BLOCKS).forEach(block => candidates.add(block));
     });
     document.querySelectorAll(DOCUMENT_AREAS).forEach(area => {
-      if (area.matches(DOCUMENT_BLOCKS)) apply(area);
-      area.querySelectorAll(DOCUMENT_BLOCKS).forEach(apply);
+      if (area.matches(DOCUMENT_BLOCKS)) candidates.add(area);
+      area.querySelectorAll(DOCUMENT_BLOCKS).forEach(block => candidates.add(block));
     });
     document.querySelectorAll(EDITORS).forEach(applyEditor);
-    applyApprovalCards();
+    const elements = Array.from(candidates);
+    let index = 0;
+    const processBatch = () => {
+      if (generation !== refreshWorkGeneration) return;
+      const end = Math.min(index + 32, elements.length);
+      while (index < end) apply(elements[index++]);
+      if (index < elements.length) {
+        setTimeout(processBatch, 16);
+      } else {
+        applyApprovalCards();
+      }
+    };
+    setTimeout(processBatch, 0);
   }
 
   let burstGeneration = 0;
   function refreshBurst() {
     const generation = ++burstGeneration;
-    [0, 120, 500].forEach(delay => {
-      setTimeout(() => {
-        if (generation === burstGeneration) refresh();
-      }, delay);
-    });
+    setTimeout(() => {
+      if (generation === burstGeneration) refresh();
+    }, 0);
   }
 
   const eventController = new AbortController();
