@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.17";
+  const VERSION = "0.5.18";
   const installationComplete =
     typeof window.__bidiFixRefreshBurst === "function" &&
     typeof window.__bidiFixSetFont === "function" &&
@@ -32,7 +32,11 @@ enum DirectionScript {
     batchCount: 0,
     lastCandidateCount: 0,
     lastCollectionMs: 0,
-    maxBatchMs: 0
+    maxBatchMs: 0,
+    maxQueueDepth: 0,
+    queueCompactions: 0,
+    skippedDetachedNodes: 0,
+    directionWrites: 0
   };
 
   const STYLE_ID = "bidifix-local-style";
@@ -237,11 +241,23 @@ enum DirectionScript {
     diagnostics.applyCount += 1;
     const direction = directionFor(textFor(element));
     if (direction) {
-      element.setAttribute(ATTR, direction);
-      element.setAttribute("dir", direction);
+      if (element.getAttribute(ATTR) !== direction) {
+        element.setAttribute(ATTR, direction);
+        diagnostics.directionWrites += 1;
+      }
+      if (element.getAttribute("dir") !== direction) {
+        element.setAttribute("dir", direction);
+        diagnostics.directionWrites += 1;
+      }
     } else {
-      element.removeAttribute(ATTR);
-      element.removeAttribute("dir");
+      if (element.hasAttribute(ATTR)) {
+        element.removeAttribute(ATTR);
+        diagnostics.directionWrites += 1;
+      }
+      if (element.hasAttribute("dir")) {
+        element.removeAttribute("dir");
+        diagnostics.directionWrites += 1;
+      }
     }
   }
 
@@ -250,11 +266,23 @@ enum DirectionScript {
     diagnostics.editorApplyCount += 1;
     const direction = directionFor(textFor(editor));
     if (direction) {
-      editor.setAttribute(EDITOR_ATTR, direction);
-      editor.setAttribute("dir", direction);
+      if (editor.getAttribute(EDITOR_ATTR) !== direction) {
+        editor.setAttribute(EDITOR_ATTR, direction);
+        diagnostics.directionWrites += 1;
+      }
+      if (editor.getAttribute("dir") !== direction) {
+        editor.setAttribute("dir", direction);
+        diagnostics.directionWrites += 1;
+      }
     } else {
-      editor.removeAttribute(EDITOR_ATTR);
-      editor.removeAttribute("dir");
+      if (editor.hasAttribute(EDITOR_ATTR)) {
+        editor.removeAttribute(EDITOR_ATTR);
+        diagnostics.directionWrites += 1;
+      }
+      if (editor.hasAttribute("dir")) {
+        editor.removeAttribute("dir");
+        diagnostics.directionWrites += 1;
+      }
     }
   }
 
@@ -317,14 +345,18 @@ enum DirectionScript {
 
   let traversalQueue = [];
   let traversalHead = 0;
-  let traversalSeen = new WeakSet();
+  let traversalPending = new WeakSet();
   let traversalScheduled = false;
   let approvalCheckPending = false;
 
   function enqueueSubtree(element) {
-    if (!(element instanceof HTMLElement) || traversalSeen.has(element)) return;
-    traversalSeen.add(element);
+    if (!(element instanceof HTMLElement) || traversalPending.has(element)) return;
+    traversalPending.add(element);
     traversalQueue.push(element);
+    diagnostics.maxQueueDepth = Math.max(
+      diagnostics.maxQueueDepth,
+      traversalQueue.length - traversalHead
+    );
     scheduleTraversal();
   }
 
@@ -340,19 +372,29 @@ enum DirectionScript {
     let processed = 0;
     while (traversalHead < traversalQueue.length && processed < 64) {
       const element = traversalQueue[traversalHead++];
+      traversalQueue[traversalHead - 1] = null;
+      traversalPending.delete(element);
       processed += 1;
+      if (!element?.isConnected) {
+        diagnostics.skippedDetachedNodes += 1;
+        continue;
+      }
       if (element.matches(EDITORS)) applyEditor(element);
       if (element.matches(BLOCKS) && inDirectionScope(element)) apply(element);
       if (element.tagName === "BUTTON" && APPROVAL_ACTION_PATTERN.test(textFor(element).trim())) {
         approvalCheckPending = true;
       }
       Array.from(element.children).forEach(child => {
-        if (child instanceof HTMLElement && !traversalSeen.has(child)) {
-          traversalSeen.add(child);
+        if (child instanceof HTMLElement && !traversalPending.has(child)) {
+          traversalPending.add(child);
           traversalQueue.push(child);
         }
       });
     }
+    diagnostics.maxQueueDepth = Math.max(
+      diagnostics.maxQueueDepth,
+      traversalQueue.length - traversalHead
+    );
     diagnostics.batchCount += 1;
     diagnostics.lastCandidateCount += processed;
     diagnostics.maxBatchMs = Math.max(
@@ -360,12 +402,17 @@ enum DirectionScript {
       Math.round((performance.now() - batchStartedAt) * 10) / 10
     );
     if (traversalHead < traversalQueue.length) {
+      if (traversalHead >= 1024 && traversalHead * 2 >= traversalQueue.length) {
+        traversalQueue = traversalQueue.slice(traversalHead);
+        traversalHead = 0;
+        diagnostics.queueCompactions += 1;
+      }
       scheduleTraversal();
       return;
     }
     traversalQueue = [];
     traversalHead = 0;
-    traversalSeen = new WeakSet();
+    traversalPending = new WeakSet();
     if (approvalCheckPending) {
       approvalCheckPending = false;
       applyApprovalCards();
@@ -445,7 +492,12 @@ enum DirectionScript {
   window.__bidiFixTextForTest = textFor;
   window.__bidiFixApplyApprovalCardsForTest = applyApprovalCards;
   window.__bidiFixRenderInterval = null;
-  window.__bidiFixDiagnosticsSnapshot = () => ({ ...diagnostics, now: Date.now() });
+  window.__bidiFixDiagnosticsSnapshot = () => ({
+    ...diagnostics,
+    queuedNodeCount: traversalQueue.length - traversalHead,
+    retainedQueueSlots: traversalQueue.length,
+    now: Date.now()
+  });
   window.__bidiFixVersion = VERSION;
   diagnostics.stage = "bootstrap-installed";
   return window.__bidiFixDiagnosticsSnapshot();

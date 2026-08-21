@@ -2,6 +2,13 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.18 — 2026-08-21
+
+- Fixed unbounded ChatGPT renderer memory growth caused by processed DOM nodes remaining in an active traversal queue.
+- Compacted long-running traversal queues and released processed node references immediately.
+- Prevented redundant direction-attribute writes from feeding back into ChatGPT's editor renderer.
+- Added live queue and memory-safety counters to privacy-safe diagnostics.
+
 ## 0.5.17 — 2026-08-11
 
 - Remove the remaining synchronous `querySelectorAll(BLOCKS)` initial scan proven by heartbeat logs to freeze the renderer.

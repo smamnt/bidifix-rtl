@@ -12,11 +12,14 @@ class FakeElement {
     this.children = [];
     this.parentElement = null;
     this.attributes = {};
+    this.attributeWrites = 0;
   }
   querySelectorAll() { return []; }
   closest() { return null; }
-  setAttribute(name, value) { this.attributes[name] = value; }
-  removeAttribute(name) { delete this.attributes[name]; }
+  getAttribute(name) { return this.attributes[name] ?? null; }
+  hasAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name); }
+  setAttribute(name, value) { this.attributes[name] = value; this.attributeWrites += 1; }
+  removeAttribute(name) { delete this.attributes[name]; this.attributeWrites += 1; }
 }
 global.Element = FakeElement;
 global.HTMLElement = FakeElement;
@@ -107,6 +110,12 @@ if (body.attributes.dir !== "rtl") throw new Error("Persian approval text was no
 if (header.attributes.dir !== "ltr" || allow.attributes.dir !== "ltr" || deny.attributes.dir !== "ltr") {
   throw new Error("English approval controls must remain LTR");
 }
+const writesAfterFirstApprovalPass = [header, body, deny, allow].reduce((sum, item) => sum + item.attributeWrites, 0);
+applyApprovalCards();
+const writesAfterSecondApprovalPass = [header, body, deny, allow].reduce((sum, item) => sum + item.attributeWrites, 0);
+if (writesAfterSecondApprovalPass !== writesAfterFirstApprovalPass) {
+  throw new Error("Unchanged direction attributes were written again and can trigger a renderer feedback loop");
+}
 for (const selector of ["#prompt-textarea", ".ProseMirror", "[data-lexical-editor='true']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Composer selector missing: ${selector}`);
 }
@@ -133,6 +142,19 @@ if (!injectedSource.includes("records.forEach(applyMutation)")) {
 }
 for (const performancePattern of ["traversalQueue", "processed < 64", "scheduleTraversal()", "enqueueSubtree(element)", "roots.forEach(enqueueSubtree)"] ) {
   if (!injectedSource.includes(performancePattern)) throw new Error(`Incremental traversal contract missing: ${performancePattern}`);
+}
+for (const memorySafetyPattern of [
+  "traversalQueue[traversalHead - 1] = null",
+  "traversalPending.delete(element)",
+  "traversalQueue.slice(traversalHead)",
+  "retainedQueueSlots: traversalQueue.length",
+  "editor.getAttribute(EDITOR_ATTR) !== direction",
+  "element.getAttribute(ATTR) !== direction"
+]) {
+  if (!injectedSource.includes(memorySafetyPattern)) throw new Error(`Renderer memory guard missing: ${memorySafetyPattern}`);
+}
+if (injectedSource.includes("traversalSeen")) {
+  throw new Error("Lifetime-wide traversalSeen set can retain stale queue state");
 }
 if (injectedSource.includes("element?.innerText")) {
   throw new Error("Layout-forcing innerText must not be used while scanning ChatGPT");
