@@ -97,14 +97,6 @@ enum DirectionScript {
       direction: ltr !important; text-align: left !important;
       padding-right: 0 !important; padding-left: 1.5rem !important;
     }
-    ol[${ATTR}="rtl"], ul[${ATTR}="rtl"] {
-      direction: rtl !important; text-align: right !important;
-      padding-left: 0 !important; padding-right: 1.5rem !important;
-    }
-    ol[${ATTR}="ltr"], ul[${ATTR}="ltr"] {
-      direction: ltr !important; text-align: left !important;
-      padding-right: 0 !important; padding-left: 1.5rem !important;
-    }
     pre, code, kbd, samp, [${ATTR}] pre, [${ATTR}] code, [${ATTR}] kbd, [${ATTR}] samp {
       direction: ltr !important; text-align: left !important; unicode-bidi: isolate !important;
     }
@@ -326,42 +318,6 @@ enum DirectionScript {
         if (candidate?.isConnected !== false) applyEditor(candidate);
       });
     }, 0);
-  }
-
-  function approvalCardFor(button) {
-    let candidate = button?.parentElement || null;
-    for (let depth = 0; candidate && depth < 9; depth += 1, candidate = candidate.parentElement) {
-      const actionCount = Array.from(candidate.querySelectorAll("button")).filter(item =>
-        APPROVAL_ACTION_PATTERN.test(textFor(item).trim())
-      ).length;
-      const hasRTLText = firstRTLPattern.test(textFor(candidate));
-      if (actionCount >= 2 && hasRTLText) return candidate;
-    }
-    return null;
-  }
-
-  function applyApprovalCards() {
-    const cards = new Set();
-    document.querySelectorAll("button").forEach(button => {
-      if (!APPROVAL_ACTION_PATTERN.test(textFor(button).trim())) return;
-      const card = approvalCardFor(button);
-      if (card) cards.add(card);
-    });
-    cards.forEach(card => {
-      const regions = [];
-      const collectRegions = element => {
-        if (!(element instanceof HTMLElement) || codeLike(element)) return;
-        const buttons = Array.from(element.querySelectorAll("button"));
-        if (buttons.length) {
-          Array.from(element.children).forEach(collectRegions);
-          return;
-        }
-        if (textFor(element).trim()) regions.push(element);
-      };
-      Array.from(card.children).forEach(collectRegions);
-      regions.forEach(apply);
-      card.querySelectorAll("button").forEach(apply);
-    });
   }
 
   function approvalCardFor(button) {

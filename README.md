@@ -15,6 +15,8 @@ Free and open-source Persian RTL support for the ChatGPT desktop app on macOS.
 - Handles approval and permission cards.
 - Keeps code, keyboard input, and technical blocks LTR.
 - Applies the bundled Vazirmatn font by default, with a menu option to restore ChatGPT's default font.
+- Avoids renderer freezes when links are pasted into mixed Persian/English input.
+- Preserves ChatGPT Voice microphone access when ChatGPT is launched through BidiFix.
 - Limits all visual changes to the ChatGPT desktop app.
 - Can start quietly at macOS login and activate automatically when the user opens ChatGPT.
 
@@ -37,9 +39,9 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for details.
 
 ## Install
 
-### Current public build: 0.5.17 RC
+### Current public build: 0.5.21 RC
 
-- [Download BidiFix RTL 0.5.17 for macOS](Downloads/BidiFix-RTL-0.5.17-RC-UNNOTARIZED.zip)
+- [Download BidiFix RTL 0.5.21 for macOS](Downloads/BidiFix-RTL-0.5.21-RC-UNNOTARIZED.zip)
 - [SHA-256 checksum](Downloads/SHA256.txt)
 
 > This preview build is locally signed but not yet notarized by Apple. Use **Right click → Open** on first launch.
@@ -50,6 +52,8 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for details.
 4. Open BidiFix RTL. On an unnotarized test build, use **Right click → Open**.
 5. Approve the one-time safe restart of ChatGPT.
 6. On first launch, optionally enable **Launch at Login**. BidiFix will wait in the background and will not open ChatGPT by itself.
+
+When ChatGPT Voice is used for the first time, macOS may request microphone access for **BidiFix RTL** because BidiFix is the local launcher of the ChatGPT process. BidiFix does not record or retain audio.
 
 BidiFix RTL is a menu-bar utility and does not open a main window.
 
@@ -80,9 +84,9 @@ BidiFix RTL مشکل به‌هم‌ریختگی متن‌های ترکیبی ف�
 
 ### نصب و راه‌اندازی
 
-**نسخهٔ عمومی فعلی: ۰.۵.۱۷ RC**
+**نسخهٔ عمومی فعلی: ۰.۵.۲۱ RC**
 
-- [دانلود مستقیم BidiFix RTL 0.5.17 برای macOS](Downloads/BidiFix-RTL-0.5.17-RC-UNNOTARIZED.zip)
+- [دانلود مستقیم BidiFix RTL 0.5.21 برای macOS](Downloads/BidiFix-RTL-0.5.21-RC-UNNOTARIZED.zip)
 - [مشاهدهٔ کد SHA-256](Downloads/SHA256.txt)
 
 > این نسخه به‌صورت محلی امضا شده، اما هنوز توسط Apple notarize نشده است. در اجرای اول از **Right click → Open** استفاده کنید.
@@ -94,6 +98,8 @@ BidiFix RTL مشکل به‌هم‌ریختگی متن‌های ترکیبی ف�
 5. برنامه در صورت نیاز برای یک بار اجازه می‌گیرد ChatGPT را به‌شکل امن بازراه‌اندازی کند؛ این درخواست را تأیید کنید.
 6. پس از فعال‌شدن BidiFix، ChatGPT را باز کنید و یک متن ترکیبی فارسی و انگلیسی برای آزمایش بنویسید.
 7. در اجرای اول می‌توانید گزینهٔ **Launch at Login** را فعال کنید تا BidiFix بعد از ورود به macOS در پس‌زمینه آماده بماند و هنگام بازکردن ChatGPT به‌صورت خودکار فعال شود.
+
+هنگام اولین استفاده از Voice ممکن است macOS دسترسی میکروفون را برای **BidiFix RTL** درخواست کند، چون BidiFix پردازش ChatGPT را به‌صورت محلی راه‌اندازی می‌کند. BidiFix صدا را ضبط یا ذخیره نمی‌کند.
 
 BidiFix RTL پنجرهٔ اصلی ندارد و به‌صورت ابزار نوار منوی macOS اجرا می‌شود. برای مشاهدهٔ وضعیت، فعال یا غیرفعال‌کردن اجرای خودکار، یا خروج از برنامه، از آیکن آن در نوار منو استفاده کنید.
 
