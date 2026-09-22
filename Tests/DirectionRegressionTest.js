@@ -16,6 +16,7 @@ class FakeElement {
   }
   querySelectorAll() { return []; }
   closest() { return null; }
+  matches() { return false; }
   getAttribute(name) { return this.attributes[name] ?? null; }
   hasAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name); }
   setAttribute(name, value) { this.attributes[name] = value; this.attributeWrites += 1; }
@@ -25,8 +26,26 @@ global.Element = FakeElement;
 global.HTMLElement = FakeElement;
 global.MutationObserver = class { observe() {} };
 global.window = { addEventListener() {} };
-global.setTimeout = callback => { callback(); return 1; };
-const capturedStyle = { textContent: "" };
+const scheduledCallbacks = [];
+global.setTimeout = callback => { scheduledCallbacks.push(callback); return scheduledCallbacks.length; };
+function flushTimers() {
+  let turns = 0;
+  while (scheduledCallbacks.length) {
+    scheduledCallbacks.shift()();
+    turns += 1;
+    if (turns > 10_000) throw new Error("Injected script entered an unbounded timer loop");
+  }
+}
+const editorVariables = {};
+const capturedStyle = {
+  textContent: "",
+  sheet: {
+    cssRules: [{
+      selectorText: ":root",
+      style: { setProperty(name, value) { editorVariables[name] = value; } }
+    }]
+  }
+};
 global.document = {
   head: { appendChild() {} },
   documentElement: {},
@@ -42,11 +61,13 @@ const textFor = window.__bidiFixTextForTest;
 const refreshBurst = window.__bidiFixRefreshBurst;
 const startDirection = window.__bidiFixStartDirection;
 const applyApprovalCards = window.__bidiFixApplyApprovalCardsForTest;
+const applyMutation = window.__bidiFixApplyMutationForTest;
 if (typeof directionFor !== "function") throw new Error("Direction test hook missing");
 if (typeof textFor !== "function") throw new Error("Editor text test hook missing");
 if (typeof refreshBurst !== "function") throw new Error("Startup refresh burst hook missing");
 if (typeof startDirection !== "function") throw new Error("Staged direction startup hook missing");
 if (typeof applyApprovalCards !== "function") throw new Error("Approval-card test hook missing");
+if (typeof applyMutation !== "function") throw new Error("Mutation test hook missing");
 
 const cases = [
   ["ChatGPT لطفاً این کار را ادامه بده", "rtl"],
@@ -78,6 +99,7 @@ if (directionFor(textFor(liveTextarea)) !== "rtl") {
 
 startDirection();
 refreshBurst();
+flushTimers();
 if (!capturedStyle.textContent.includes("unicode-bidi: isolate")) {
   throw new Error("RTL isolation CSS is missing");
 }
@@ -119,6 +141,33 @@ if (writesAfterSecondApprovalPass !== writesAfterFirstApprovalPass) {
 for (const selector of ["#prompt-textarea", ".ProseMirror", "[data-lexical-editor='true']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Composer selector missing: ${selector}`);
 }
+const pastedEditor = new FakeElement("متن فارسی https://example.com/path");
+const editorChild = new FakeElement("متن فارسی");
+const generatedLink = new FakeElement("https://example.com/path");
+pastedEditor.matches = selector => selector.includes("#prompt-textarea");
+pastedEditor.closest = selector => selector.includes("#prompt-textarea") ? pastedEditor : null;
+editorChild.closest = selector => selector.includes("#prompt-textarea") ? pastedEditor : null;
+generatedLink.closest = selector => selector.includes("#prompt-textarea") ? pastedEditor : null;
+for (let index = 0; index < 1_000; index += 1) {
+  applyMutation({ target: editorChild, addedNodes: [generatedLink] });
+}
+if (pastedEditor.hasAttribute("dir") || pastedEditor.hasAttribute("data-bidifix-editor-direction")) {
+  throw new Error("Paste handling wrote direction attributes into ChatGPT's managed editor");
+}
+if (editorChild.attributeWrites || generatedLink.attributeWrites) {
+  throw new Error("Paste-generated editor descendants were mutated and can trigger a React feedback loop");
+}
+flushTimers();
+if (editorVariables["--bidifix-editor-direction"] !== "rtl" || editorVariables["--bidifix-editor-alignment"] !== "right") {
+  throw new Error("Pasted Persian composer direction was not applied through the private stylesheet");
+}
+const pasteDiagnostics = window.__bidiFixDiagnosticsSnapshot();
+if (pasteDiagnostics.editorMutationSchedules !== 1 || pasteDiagnostics.editorMutationCoalesces !== 999) {
+  throw new Error(`Paste mutation burst was not coalesced: ${JSON.stringify(pasteDiagnostics)}`);
+}
+if (pasteDiagnostics.editorStyleWrites !== 1 || pasteDiagnostics.directionWrites !== 8) {
+  throw new Error(`Paste handling caused repeated direction writes: ${JSON.stringify(pasteDiagnostics)}`);
+}
 for (const selector of ["main", "[role='main']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Main content selector missing: ${selector}`);
 }
@@ -148,7 +197,9 @@ for (const memorySafetyPattern of [
   "traversalPending.delete(element)",
   "traversalQueue.slice(traversalHead)",
   "retainedQueueSlots: traversalQueue.length",
-  "editor.getAttribute(EDITOR_ATTR) !== direction",
+  "pendingEditorCount: pendingEditors.size",
+  "scheduleEditorApply(editor);",
+  "rootRule.style.setProperty(\"--bidifix-editor-direction\"",
   "element.getAttribute(ATTR) !== direction"
 ]) {
   if (!injectedSource.includes(memorySafetyPattern)) throw new Error(`Renderer memory guard missing: ${memorySafetyPattern}`);
@@ -158,6 +209,13 @@ if (injectedSource.includes("traversalSeen")) {
 }
 if (injectedSource.includes("element?.innerText")) {
   throw new Error("Layout-forcing innerText must not be used while scanning ChatGPT");
+}
+for (const unsafeEditorWrite of [
+  "editor.setAttribute(EDITOR_ATTR",
+  "editor.setAttribute(\"dir\"",
+  "[${EDITOR_ATTR}=\"rtl\"]"
+]) {
+  if (injectedSource.includes(unsafeEditorWrite)) throw new Error(`React-managed editor write returned: ${unsafeEditorWrite}`);
 }
 if (injectedSource.includes("clearTimeout(timer)")) {
   throw new Error("Streaming direction updates were changed back to trailing debounce");

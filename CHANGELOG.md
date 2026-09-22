@@ -2,6 +2,28 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.21 — 2026-09-19
+
+- Fixed macOS silently denying ChatGPT Voice before displaying a microphone permission prompt.
+- Sign BidiFix with the `com.apple.security.device.audio-input` entitlement required by TCC when ChatGPT inherits BidiFix as its responsible process.
+- Include the matching camera entitlement for ChatGPT's optional video-input feature.
+- Verify the entitlements in both the release script and the final signed application.
+
+## 0.5.20 — 2026-09-19
+
+- Restored ChatGPT voice-mode compatibility when ChatGPT is relaunched through BidiFix's private pipe.
+- Declared microphone and audio-capture purpose strings required when macOS attributes ChatGPT's protected-resource request to its BidiFix launcher.
+- Added matching camera and screen-sharing purpose strings so optional ChatGPT media features fail safely instead of being silently denied.
+- Added a release regression test that prevents protected-resource declarations from disappearing.
+
+## 0.5.19 — 2026-09-19
+
+- Fixed a renderer freeze triggered when a URL is pasted into ChatGPT's updated composer.
+- Stopped writing direction attributes into ChatGPT-owned editor DOM and its generated link nodes.
+- Apply composer direction through BidiFix's private stylesheet instead of React-managed attributes.
+- Coalesce bursts of editor mutations into one direction calculation per event-loop turn.
+- Added diagnostics for editor mutation coalescing, skipped editor descendants, and stylesheet updates.
+
 ## 0.5.18 — 2026-08-21
 
 - Fixed unbounded ChatGPT renderer memory growth caused by processed DOM nodes remaining in an active traversal queue.

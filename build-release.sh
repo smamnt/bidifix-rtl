@@ -8,6 +8,7 @@ APP_DIR="$OUTPUT_DIR/BidiFix RTL.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 SIGNING_IDENTITY="${BIDIFIX_SIGN_IDENTITY:--}"
+ENTITLEMENTS_FILE="$PROJECT_DIR/BidiFix.entitlements"
 
 mkdir -p "$WORK_DIR" "$OUTPUT_DIR"
 rm -rf "$APP_DIR"
@@ -47,9 +48,9 @@ cp "$PROJECT_DIR/Assets/Fonts/Vazirmatn-OFL.txt" "$CONTENTS_DIR/Resources/Vazirm
 chmod +x "$MACOS_DIR/BidiFix"
 
 if [[ "$SIGNING_IDENTITY" == "-" ]]; then
-  codesign --force --options runtime --timestamp=none --sign - "$APP_DIR"
+  codesign --force --options runtime --timestamp=none --entitlements "$ENTITLEMENTS_FILE" --sign - "$APP_DIR"
 else
-  codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$APP_DIR"
+  codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS_FILE" --sign "$SIGNING_IDENTITY" "$APP_DIR"
 fi
 
 codesign --verify --strict --verbose=2 "$APP_DIR"

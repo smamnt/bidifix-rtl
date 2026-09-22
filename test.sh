@@ -35,6 +35,7 @@ node -e 'const fs=require("fs"); const text=fs.readFileSync(process.argv[1],"utf
 node "$PROJECT_DIR/Tests/DirectionRegressionTest.js" "$PROJECT_DIR/Sources/DirectionScript.swift"
 node "$PROJECT_DIR/Tests/AutoLaunchRegressionTest.js" "$PROJECT_DIR/Sources/AppDelegate.swift" "$PROJECT_DIR/build-release.sh"
 node "$PROJECT_DIR/Tests/AppIconRegressionTest.js" "$PROJECT_DIR/Info.plist" "$PROJECT_DIR/build-release.sh" "$PROJECT_DIR/Assets/AppIcon.icns" "$PROJECT_DIR/Assets/bidifix-rtl-app-icon-1024.png"
+node "$PROJECT_DIR/Tests/ProtectedResourcesRegressionTest.js" "$PROJECT_DIR/Info.plist" "$PROJECT_DIR/BidiFix.entitlements" "$PROJECT_DIR/build-release.sh"
 node "$PROJECT_DIR/Tests/FontRegressionTest.js" "$PROJECT_DIR/Sources/DirectionScript.swift" "$PROJECT_DIR/Sources/AppDelegate.swift" "$PROJECT_DIR/Sources/CDPPipeController.swift" "$PROJECT_DIR/build-release.sh" "$PROJECT_DIR/Assets/Fonts/Vazirmatn-Regular.woff2" "$PROJECT_DIR/Assets/Fonts/Vazirmatn-OFL.txt"
 node "$PROJECT_DIR/Tests/DiagnosticsRegressionTest.js" "$PROJECT_DIR/Sources/DiagnosticLog.swift" "$PROJECT_DIR/Sources/AppDelegate.swift" "$PROJECT_DIR/Sources/DirectionScript.swift" "$PROJECT_DIR/Sources/CDPPipeController.swift" "$PROJECT_DIR/build-release.sh"
 node "$PROJECT_DIR/Tests/SingleInstanceRegressionTest.js" "$PROJECT_DIR/Sources/SingleInstanceGuard.swift" "$PROJECT_DIR/Sources/AppDelegate.swift" "$PROJECT_DIR/build-release.sh"

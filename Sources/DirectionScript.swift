@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.18";
+  const VERSION = "0.5.21";
   const installationComplete =
     typeof window.__bidiFixRefreshBurst === "function" &&
     typeof window.__bidiFixSetFont === "function" &&
@@ -36,6 +36,11 @@ enum DirectionScript {
     maxQueueDepth: 0,
     queueCompactions: 0,
     skippedDetachedNodes: 0,
+    skippedEditorDescendants: 0,
+    editorMutationSchedules: 0,
+    editorMutationCoalesces: 0,
+    editorStyleWrites: 0,
+    legacyEditorAttributesRemoved: 0,
     directionWrites: 0
   };
 
@@ -56,6 +61,11 @@ enum DirectionScript {
     "[data-testid*='request-user-input']"
   ].join(",");
   const EDITORS = "textarea,input[type='text'],#prompt-textarea,[contenteditable]:not([contenteditable='false']),[role='textbox'],.ProseMirror,[data-lexical-editor='true']";
+  const EDITOR_STYLE_TARGETS = EDITORS.split(",").flatMap(selector => [
+    selector,
+    `${selector} > *`,
+    `${selector} p`
+  ]).join(",");
   const CONTENT_AREAS = "main,[role='main']";
   const DOCUMENT_AREAS = [
     "article",
@@ -68,13 +78,16 @@ enum DirectionScript {
   const APPROVAL_ACTION_PATTERN = /^(allow|deny|approve|reject|continue|run|اجازه|تأیید|رد)/i;
 
   const css = `
+    :root {
+      --bidifix-editor-direction: ltr;
+      --bidifix-editor-alignment: left;
+    }
     [${ATTR}="rtl"] { direction: rtl !important; text-align: right !important; unicode-bidi: isolate !important; }
     [${ATTR}="ltr"] { direction: ltr !important; text-align: left !important; unicode-bidi: isolate !important; }
-    [${EDITOR_ATTR}="rtl"], [${EDITOR_ATTR}="rtl"] > *, [${EDITOR_ATTR}="rtl"] p {
-      direction: rtl !important; text-align: right !important; unicode-bidi: isolate !important;
-    }
-    [${EDITOR_ATTR}="ltr"], [${EDITOR_ATTR}="ltr"] > *, [${EDITOR_ATTR}="ltr"] p {
-      direction: ltr !important; text-align: left !important; unicode-bidi: isolate !important;
+    ${EDITOR_STYLE_TARGETS} {
+      direction: var(--bidifix-editor-direction) !important;
+      text-align: var(--bidifix-editor-alignment) !important;
+      unicode-bidi: isolate !important;
     }
     ol[${ATTR}="rtl"], ul[${ATTR}="rtl"] {
       direction: rtl !important; text-align: right !important;
@@ -96,7 +109,11 @@ enum DirectionScript {
       style.id = STYLE_ID;
       (document.head || document.documentElement).appendChild(style);
     }
-    if (style.textContent !== css) style.textContent = css;
+    if (style.textContent !== css) {
+      style.textContent = css;
+      window.__bidiFixEditorDirection = null;
+    }
+    return style;
   }
 
   function ensureFontStyle() {
@@ -264,26 +281,43 @@ enum DirectionScript {
   function applyEditor(editor) {
     if (!(editor instanceof HTMLElement)) return;
     diagnostics.editorApplyCount += 1;
-    const direction = directionFor(textFor(editor));
-    if (direction) {
-      if (editor.getAttribute(EDITOR_ATTR) !== direction) {
-        editor.setAttribute(EDITOR_ATTR, direction);
-        diagnostics.directionWrites += 1;
-      }
-      if (editor.getAttribute("dir") !== direction) {
-        editor.setAttribute("dir", direction);
-        diagnostics.directionWrites += 1;
-      }
-    } else {
-      if (editor.hasAttribute(EDITOR_ATTR)) {
-        editor.removeAttribute(EDITOR_ATTR);
-        diagnostics.directionWrites += 1;
-      }
-      if (editor.hasAttribute("dir")) {
-        editor.removeAttribute("dir");
-        diagnostics.directionWrites += 1;
-      }
+    const legacyDirection = editor.getAttribute(EDITOR_ATTR);
+    if (legacyDirection) {
+      editor.removeAttribute(EDITOR_ATTR);
+      if (editor.getAttribute("dir") === legacyDirection) editor.removeAttribute("dir");
+      diagnostics.legacyEditorAttributesRemoved += 1;
     }
+
+    const direction = directionFor(textFor(editor)) || "ltr";
+    const style = ensureStyle();
+    if (window.__bidiFixEditorDirection === direction) return;
+    const rootRule = Array.from(style?.sheet?.cssRules || []).find(rule => rule.selectorText === ":root");
+    if (rootRule?.style) {
+      rootRule.style.setProperty("--bidifix-editor-direction", direction);
+      rootRule.style.setProperty("--bidifix-editor-alignment", direction === "rtl" ? "right" : "left");
+      window.__bidiFixEditorDirection = direction;
+      diagnostics.editorStyleWrites += 1;
+    }
+  }
+
+  let pendingEditors = new Set();
+  let editorApplyScheduled = false;
+
+  function scheduleEditorApply(editor) {
+    if (!(editor instanceof HTMLElement)) return;
+    if (pendingEditors.has(editor)) diagnostics.editorMutationCoalesces += 1;
+    pendingEditors.add(editor);
+    if (editorApplyScheduled) return;
+    editorApplyScheduled = true;
+    diagnostics.editorMutationSchedules += 1;
+    setTimeout(() => {
+      editorApplyScheduled = false;
+      const editors = Array.from(pendingEditors);
+      pendingEditors.clear();
+      editors.forEach(candidate => {
+        if (candidate?.isConnected !== false) applyEditor(candidate);
+      });
+    }, 0);
   }
 
   function approvalCardFor(button) {
@@ -330,7 +364,11 @@ enum DirectionScript {
     const target = record.target instanceof Element ? record.target : record.target?.parentElement;
     if (target) {
       const editor = target.closest(EDITORS);
-      if (editor) applyEditor(editor);
+      if (editor) {
+        scheduleEditorApply(editor);
+        diagnostics.skippedEditorDescendants += record.addedNodes?.length || 0;
+        return;
+      }
 
       const block = target.matches(BLOCKS) ? target : target.closest(BLOCKS);
       if (block && inDirectionScope(block)) apply(block);
@@ -379,7 +417,12 @@ enum DirectionScript {
         diagnostics.skippedDetachedNodes += 1;
         continue;
       }
-      if (element.matches(EDITORS)) applyEditor(element);
+      const owningEditor = element.matches(EDITORS) ? element : element.closest(EDITORS);
+      if (owningEditor) {
+        scheduleEditorApply(owningEditor);
+        diagnostics.skippedEditorDescendants += 1;
+        continue;
+      }
       if (element.matches(BLOCKS) && inDirectionScope(element)) apply(element);
       if (element.tagName === "BUTTON" && APPROVAL_ACTION_PATTERN.test(textFor(element).trim())) {
         approvalCheckPending = true;
@@ -491,11 +534,13 @@ enum DirectionScript {
   window.__bidiFixDirectionForTest = directionFor;
   window.__bidiFixTextForTest = textFor;
   window.__bidiFixApplyApprovalCardsForTest = applyApprovalCards;
+  window.__bidiFixApplyMutationForTest = applyMutation;
   window.__bidiFixRenderInterval = null;
   window.__bidiFixDiagnosticsSnapshot = () => ({
     ...diagnostics,
     queuedNodeCount: traversalQueue.length - traversalHead,
     retainedQueueSlots: traversalQueue.length,
+    pendingEditorCount: pendingEditors.size,
     now: Date.now()
   });
   window.__bidiFixVersion = VERSION;
