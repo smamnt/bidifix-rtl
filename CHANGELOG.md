@@ -2,6 +2,13 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.22 — 2026-11-04
+
+- Apply the RTL runtime and bundled Vazirmatn font independently to every visible ChatGPT window.
+- Remove the single-primary-renderer lock that left chats opened with **Open New Window** without the custom font.
+- Preserve the existing readiness, loader, trusted-surface, and bounded-renderer safeguards for each window.
+- Extend the private-pipe integration test to require successful activation in two trusted page targets while continuing to ignore untrusted pages.
+
 ## 0.5.21 — 2026-09-19
 
 - Fixed macOS silently denying ChatGPT Voice before displaying a microphone permission prompt.

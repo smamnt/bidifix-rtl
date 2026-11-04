@@ -42,7 +42,6 @@ final class CDPPipeController {
     private var diagnosticPollCounts: [String: Int] = [:]
     private var initialRefreshSessions = Set<String>()
     private var injectedSessions = Set<String>()
-    private var primarySessionID: String?
     private let startupGraceSeconds: TimeInterval
     private let readinessStableSeconds: TimeInterval
 
@@ -114,7 +113,6 @@ final class CDPPipeController {
             diagnosticPollCounts.removeAll()
             initialRefreshSessions.removeAll()
             injectedSessions.removeAll()
-            primarySessionID = nil
         }
     }
 
@@ -174,10 +172,6 @@ final class CDPPipeController {
                     diagnosticPollCounts.removeValue(forKey: sessionID)
                     initialRefreshSessions.remove(sessionID)
                     injectedSessions.remove(sessionID)
-                    if primarySessionID == sessionID {
-                        primarySessionID = nil
-                        sessionsByTargetID.values.forEach { scheduleActivationWhenReadyLocked(sessionID: $0) }
-                    }
                 }
             }
         case "Page.loadEventFired":
@@ -230,7 +224,6 @@ final class CDPPipeController {
     }
 
     private func scheduleActivationWhenReadyLocked(sessionID: String) {
-        guard primarySessionID == nil || primarySessionID == sessionID else { return }
         let generation = (activationGeneration[sessionID] ?? 0) + 1
         activationGeneration[sessionID] = generation
         activateWhenReadyLocked(sessionID: sessionID, generation: generation, attemptsRemaining: 280)
@@ -238,7 +231,6 @@ final class CDPPipeController {
 
     private func activateWhenReadyLocked(sessionID: String, generation: Int, attemptsRemaining: Int) {
         guard activationGeneration[sessionID] == generation else { return }
-        guard primarySessionID == nil || primarySessionID == sessionID else { return }
         let readinessExpression = """
         (() => {
           const composer = document.querySelector("#prompt-textarea,[contenteditable='true'][role='textbox'],textarea");
@@ -298,10 +290,8 @@ final class CDPPipeController {
             }
             let stableElapsed = now.timeIntervalSince(self.readinessStableSince[sessionID] ?? now) >= self.readinessStableSeconds
             if interfaceReady && graceElapsed && stableElapsed {
-                guard self.primarySessionID == nil || self.primarySessionID == sessionID else { return }
-                self.primarySessionID = sessionID
                 self.injectedSessions.insert(sessionID)
-                DiagnosticLog.shared.write("صفحهٔ اصلی ChatGPT آماده شد؛ تزریق آغاز می‌شود")
+                DiagnosticLog.shared.write("رابط یک پنجرهٔ ChatGPT آماده شد؛ تزریق مستقل آغاز می‌شود")
                 self.evaluateDirectionLocked(DirectionScript.source, sessionID: sessionID, attemptsRemaining: 8)
                 return
             }
@@ -359,10 +349,7 @@ final class CDPPipeController {
             DiagnosticLog.shared.write("مرحلهٔ ۱/۳: پاسخ Bootstrap پس از \(elapsed) میلی‌ثانیه دریافت شد")
             if let detail = self.javaScriptErrorDetail(message) {
                 guard attemptsRemaining > 1 else {
-                    if self.primarySessionID == sessionID {
-                        self.primarySessionID = nil
-                        self.injectedSessions.remove(sessionID)
-                    }
+                    self.injectedSessions.remove(sessionID)
                     self.onActivationError?(detail)
                     return
                 }

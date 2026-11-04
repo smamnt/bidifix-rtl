@@ -10,7 +10,12 @@ struct PipeIntegrationTest {
         let activated = DispatchSemaphore(value: 0)
         let activationLock = NSLock()
         var activationCount = 0
-        let controller = CDPPipeController(startupGraceSeconds: 0, readinessStableSeconds: 0)
+        let controller = CDPPipeController(
+            vazirmatnEnabled: true,
+            fontData: Data("test-font".utf8),
+            startupGraceSeconds: 0,
+            readinessStableSeconds: 0
+        )
         controller.onActivation = {
             activationLock.lock()
             activationCount += 1
@@ -24,16 +29,17 @@ struct PipeIntegrationTest {
             fputs("launch error: \(error)\n", stderr)
             exit(3)
         }
-        guard activated.wait(timeout: .now() + 5) == .success else {
-            fputs("injection handshake timed out\n", stderr)
+        guard activated.wait(timeout: .now() + 5) == .success,
+              activated.wait(timeout: .now() + 5) == .success else {
+            fputs("multi-window injection handshake timed out\n", stderr)
             exit(4)
         }
         Thread.sleep(forTimeInterval: 0.4)
         activationLock.lock()
         let finalActivationCount = activationCount
         activationLock.unlock()
-        guard finalActivationCount == 1 else {
-            fputs("expected one primary renderer injection, got \(finalActivationCount)\n", stderr)
+        guard finalActivationCount == 2 else {
+            fputs("expected two independent window injections, got \(finalActivationCount)\n", stderr)
             exit(5)
         }
         controller.close()
