@@ -10,8 +10,8 @@
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>BidiFix RTL</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.5.22</string>
-    <key>CFBundleVersion</key><string>522</string>
+    <key>CFBundleShortVersionString</key><string>0.5.24</string>
+    <key>CFBundleVersion</key><string>524</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSMicrophoneUsageDescription</key><string>BidiFix فقط ChatGPT را به‌صورت محلی راه‌اندازی می‌کند؛ دسترسی میکروفون تنها هنگام استفاده شما از گفت‌وگوی صوتی ChatGPT مصرف می‌شود.</string>

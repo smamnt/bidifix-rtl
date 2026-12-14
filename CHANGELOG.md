@@ -2,6 +2,17 @@
 
 All notable changes to BidiFix RTL are documented here.
 
+## 0.5.24 — 2026-12-13
+
+- Place the first column of Persian assistant-response tables on the right, without reordering or removing cells in the document.
+- Leave English tables, individual cell formatting, and the app's scroll wrapper unchanged.
+
+## 0.5.23 — 2026-11-30
+
+- Explicitly render Persian paragraphs inside Codex assistant Markdown as RTL even when their first word is English.
+- Scope the override to reply paragraphs without replacing the renderer's direction attribute or changing the composer, font, or launcher.
+- Add a regression case for the mixed Persian and English Zonos reply.
+
 ## 0.5.22 — 2026-11-04
 
 - Apply the RTL runtime and bundled Vazirmatn font independently to every visible ChatGPT window.

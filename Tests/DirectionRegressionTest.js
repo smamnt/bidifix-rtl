@@ -24,7 +24,11 @@ class FakeElement {
 }
 global.Element = FakeElement;
 global.HTMLElement = FakeElement;
-global.MutationObserver = class { observe() {} };
+let observeMutations;
+global.MutationObserver = class {
+  constructor(callback) { observeMutations = callback; }
+  observe() {}
+};
 global.window = { addEventListener() {} };
 const scheduledCallbacks = [];
 global.setTimeout = callback => { scheduledCallbacks.push(callback); return scheduledCallbacks.length; };
@@ -106,6 +110,92 @@ if (!capturedStyle.textContent.includes("unicode-bidi: isolate")) {
 if (capturedStyle.textContent.includes("unicode-bidi: plaintext")) {
   throw new Error("plaintext bidi mode reintroduced the first-English-word bug");
 }
+
+// Codex's assistant Markdown root may not be inside a known conversation
+// container. The renderer still owns the paragraph's dir="auto".
+const zonos = "Zonos سرویس ثبت اظهار گمرکی برای بستهٔ آمریکاست. Canada Post بسته را می‌رساند و Zonos اطلاعات کتاب‌ها را برای گمرک ثبت می‌کند، بررسی می‌کند عوارضی تعلق می‌گیرد یا نه و برای بسته یک شمارهٔ اظهار گمرکی می‌سازد. Canada Post برای ساخت برچسب آمریکا به همین شماره نیاز دارد.";
+const responseMarker = "[data-markdown-text-style='assistant-message']";
+const responseAttr = "data-bidifix-response-direction";
+const responseRoot = new FakeElement();
+responseRoot.isConnected = true;
+const responseParagraph = (text, exclusion = "", assistant = true) => {
+  const block = new FakeElement(text);
+  block.isConnected = true;
+  block.tagName = "P";
+  block.parentElement = responseRoot;
+  block.attributes.dir = "auto";
+  block.matches = selector => selector.split(",").includes("p");
+  block.closest = selector => {
+    if (assistant && selector === responseMarker) return responseRoot;
+    if (exclusion && selector.split(",").includes(exclusion)) return block;
+    return null;
+  };
+  return block;
+};
+const zonosReply = responseParagraph(zonos);
+const englishReply = responseParagraph("Canada Post delivers books.");
+const userBubble = responseParagraph(zonos, "", false);
+const excludedReply = responseParagraph(zonos, "[role='dialog']");
+const codeInReply = responseParagraph(zonos, "[data-markdown-copy='code-block']");
+const tableFixture = (labels, assistant = true) => {
+  const table = new FakeElement();
+  table.tagName = "TABLE";
+  table.isConnected = true;
+  table.attributes.dir = "auto";
+  table.closest = selector => {
+    if (selector === "table") return table;
+    return assistant && selector === responseMarker ? responseRoot : null;
+  };
+  table.tHead = { rows: [{ cells: labels.map(label => new FakeElement(label)) }] };
+  return table;
+};
+const persianLabels = ["شاخص", "دوره قبل", "دوره اخیر", "تغییر"];
+const persianTable = tableFixture(persianLabels);
+const englishTable = tableFixture(["Metric", "Previous", "Recent", "Change"]);
+const unrelatedTable = tableFixture(persianLabels, false);
+const tableAttr = "data-bidifix-table-direction";
+responseRoot.children = [zonosReply, englishReply, userBubble, excludedReply, codeInReply, persianTable, englishTable, unrelatedTable];
+document.querySelectorAll = selector => selector.includes(responseMarker) ? [responseRoot] : [];
+refreshBurst();
+flushTimers();
+if (zonosReply.getAttribute(responseAttr) !== "rtl" || zonosReply.getAttribute("dir") !== "auto") {
+  throw new Error("Zonos reply did not receive RTL without rewriting Codex's dir");
+}
+if (!capturedStyle.textContent.includes(`${responseMarker} table[${tableAttr}="rtl"]`) ||
+    persianTable.getAttribute(tableAttr) !== "rtl" || persianTable.getAttribute("dir") !== "auto" ||
+    persianTable.tHead.rows[0].cells.map(cell => cell.textContent).join("|") !== persianLabels.join("|")) {
+  throw new Error("The Persian reply table did not keep all four headers while applying RTL layout");
+}
+if (englishTable.attributeWrites || unrelatedTable.attributeWrites) {
+  throw new Error("Table RTL leaked into English or non-reply content");
+}
+persianTable.tHead.rows[0].cells = englishTable.tHead.rows[0].cells;
+observeMutations([{ target: persianTable, addedNodes: [] }]);
+if (persianTable.hasAttribute(tableAttr)) throw new Error("Changed table headers did not reset the column direction");
+for (const unchanged of [englishReply, userBubble]) {
+  if (unchanged.attributeWrites || unchanged.getAttribute("dir") !== "auto") {
+    throw new Error("The reply-only override changed a user or English paragraph");
+  }
+}
+for (const excluded of [excludedReply, codeInReply]) {
+  if (excluded.hasAttribute(responseAttr)) throw new Error("Reply styling leaked into a dialog or code block");
+}
+if (!capturedStyle.textContent.includes(`${responseMarker} p[${responseAttr}="rtl"]`)) {
+  throw new Error("The reply-only styling is not scoped to Codex assistant Markdown");
+}
+const inlineLink = new FakeElement("Canada Post");
+inlineLink.parentElement = zonosReply;
+inlineLink.closest = selector => selector.split(",").includes("p") ? zonosReply : null;
+const replyWrites = zonosReply.attributeWrites;
+applyMutation({ target: inlineLink, addedNodes: [] });
+if (zonosReply.attributeWrites !== replyWrites) throw new Error("Unchanged reply was written again");
+zonosReply.textContent = "Canada Post delivers books.";
+applyMutation({ target: inlineLink, addedNodes: [] });
+if (zonosReply.hasAttribute(responseAttr) || zonosReply.getAttribute("dir") !== "auto") {
+  throw new Error("The reply override was not cleared after the paragraph became English");
+}
+document.querySelectorAll = () => [];
+
 for (const selector of ["[role='dialog']", "[role='alertdialog']", "[data-testid*='approval']", "[data-testid*='permission']"]) {
   if (!injectedSource.includes(selector)) throw new Error(`Approval selector missing: ${selector}`);
 }
@@ -148,6 +238,7 @@ pastedEditor.matches = selector => selector.includes("#prompt-textarea");
 pastedEditor.closest = selector => selector.includes("#prompt-textarea") ? pastedEditor : null;
 editorChild.closest = selector => selector.includes("#prompt-textarea") ? pastedEditor : null;
 generatedLink.closest = selector => selector.includes("#prompt-textarea") ? pastedEditor : null;
+const beforePasteDirectionWrites = window.__bidiFixDiagnosticsSnapshot().directionWrites;
 for (let index = 0; index < 1_000; index += 1) {
   applyMutation({ target: editorChild, addedNodes: [generatedLink] });
 }
@@ -165,7 +256,7 @@ const pasteDiagnostics = window.__bidiFixDiagnosticsSnapshot();
 if (pasteDiagnostics.editorMutationSchedules !== 1 || pasteDiagnostics.editorMutationCoalesces !== 999) {
   throw new Error(`Paste mutation burst was not coalesced: ${JSON.stringify(pasteDiagnostics)}`);
 }
-if (pasteDiagnostics.editorStyleWrites !== 1 || pasteDiagnostics.directionWrites !== 8) {
+if (pasteDiagnostics.editorStyleWrites !== 1 || pasteDiagnostics.directionWrites !== beforePasteDirectionWrites) {
   throw new Error(`Paste handling caused repeated direction writes: ${JSON.stringify(pasteDiagnostics)}`);
 }
 for (const selector of ["main", "[role='main']"]) {
@@ -186,7 +277,7 @@ for (const unsafeSelector of ["[class*='prose']", "[class*='markdown']", "[class
 if (!injectedSource.includes("${CONTENT_AREAS},${DOCUMENT_AREAS},${ROOTS}")) {
   throw new Error("Document and artifact viewers are not included in direction scope");
 }
-if (!injectedSource.includes("records.forEach(applyMutation)")) {
+if (!injectedSource.includes("records.forEach(record => applyMutation(record, changedTables))")) {
   throw new Error("Streaming mutations are not processed immediately");
 }
 for (const performancePattern of ["traversalQueue", "processed < 64", "scheduleTraversal()", "enqueueSubtree(element)", "roots.forEach(enqueueSubtree)"] ) {
@@ -232,6 +323,5 @@ for (const nestedScan of ["root.querySelectorAll(BLOCKS)", "area.querySelectorAl
 for (const synchronousSubtreeScan of ["document.querySelectorAll(BLOCKS)", "element.querySelectorAll?.(BLOCKS)", "element.querySelectorAll?.(EDITORS)"]) {
   if (injectedSource.includes(synchronousSubtreeScan)) throw new Error(`Synchronous subtree scan returned: ${synchronousSubtreeScan}`);
 }
-if (!injectedSource.includes("records.forEach(applyMutation)")) throw new Error("Targeted mutation processing is missing");
 
 console.log("Direction and approval regressions: OK");

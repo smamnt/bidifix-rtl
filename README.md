@@ -39,9 +39,9 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for details.
 
 ## Install
 
-### Current public build: 0.5.21 RC
+### Current public build: 0.5.24 RC
 
-- [Download BidiFix RTL 0.5.21 for macOS](Downloads/BidiFix-RTL-0.5.21-RC-UNNOTARIZED.zip)
+- [Download BidiFix RTL 0.5.24 for macOS](https://github.com/smamnt/bidifix-rtl/releases/download/v0.5.24/BidiFix-RTL-0.5.24-RC-UNNOTARIZED.zip)
 - [SHA-256 checksum](Downloads/SHA256.txt)
 
 > This preview build is locally signed but not yet notarized by Apple. Use **Right click → Open** on first launch.
@@ -84,9 +84,9 @@ BidiFix RTL مشکل به‌هم‌ریختگی متن‌های ترکیبی ف�
 
 ### نصب و راه‌اندازی
 
-**نسخهٔ عمومی فعلی: ۰.۵.۲۱ RC**
+**نسخهٔ عمومی فعلی: ۰.۵.۲۴ RC**
 
-- [دانلود مستقیم BidiFix RTL 0.5.21 برای macOS](Downloads/BidiFix-RTL-0.5.21-RC-UNNOTARIZED.zip)
+- [دانلود مستقیم BidiFix RTL 0.5.24 برای macOS](https://github.com/smamnt/bidifix-rtl/releases/download/v0.5.24/BidiFix-RTL-0.5.24-RC-UNNOTARIZED.zip)
 - [مشاهدهٔ کد SHA-256](Downloads/SHA256.txt)
 
 > این نسخه به‌صورت محلی امضا شده، اما هنوز توسط Apple notarize نشده است. در اجرای اول از **Right click → Open** استفاده کنید.

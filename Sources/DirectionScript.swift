@@ -3,7 +3,7 @@ import Foundation
 enum DirectionScript {
     static let source = #"""
 (() => {
-  const VERSION = "0.5.22";
+  const VERSION = "0.5.24";
   const installationComplete =
     typeof window.__bidiFixRefreshBurst === "function" &&
     typeof window.__bidiFixSetFont === "function" &&
@@ -48,6 +48,10 @@ enum DirectionScript {
   const FONT_STYLE_ID = "bidifix-vazirmatn-style";
   const FONT_ATTR = "data-bidifix-font";
   const ATTR = "data-bidifix-direction";
+  const RESPONSE_ATTR = "data-bidifix-response-direction";
+  const RESPONSE_TABLE_ATTR = "data-bidifix-table-direction";
+  const RESPONSE_MARKDOWN = "[data-markdown-text-style='assistant-message']";
+  const RESPONSE_EXCLUDED = "pre,code,kbd,samp,[data-language],.font-mono,[data-markdown-copy='code-block'],[data-markdown-copy='exclude'],[data-user-message-bubble],[role='dialog'],[role='alertdialog'],[data-testid*='approval'],[data-testid*='permission']";
   const EDITOR_ATTR = "data-bidifix-editor-direction";
   const ROOTS = [
     "[data-message-author-role]",
@@ -84,6 +88,15 @@ enum DirectionScript {
     }
     [${ATTR}="rtl"] { direction: rtl !important; text-align: right !important; unicode-bidi: isolate !important; }
     [${ATTR}="ltr"] { direction: ltr !important; text-align: left !important; unicode-bidi: isolate !important; }
+    ${RESPONSE_MARKDOWN} p[${RESPONSE_ATTR}="rtl"] {
+      direction: rtl !important; text-align: right !important; unicode-bidi: isolate !important;
+    }
+    ${RESPONSE_MARKDOWN} p[${RESPONSE_ATTR}="rtl"] > span[data-fit-line] {
+      direction: inherit !important; unicode-bidi: normal !important;
+    }
+    ${RESPONSE_MARKDOWN} table[${RESPONSE_TABLE_ATTR}="rtl"] {
+      direction: rtl !important;
+    }
     ${EDITOR_STYLE_TARGETS} {
       direction: var(--bidifix-editor-direction) !important;
       text-align: var(--bidifix-editor-alignment) !important;
@@ -257,6 +270,21 @@ enum DirectionScript {
     if (!(element instanceof HTMLElement) || codeLike(element)) return;
     diagnostics.applyCount += 1;
     const direction = directionFor(textFor(element));
+    // Codex owns the Markdown paragraph's dir (normally "auto"). For
+    // mixed RTL replies, give the paragraph an explicit CSS base direction
+    // without rewriting that renderer-owned attribute.
+    if (isResponseParagraph(element)) {
+      if (direction === "rtl") {
+        if (element.getAttribute(RESPONSE_ATTR) !== "rtl") {
+          element.setAttribute(RESPONSE_ATTR, "rtl");
+          diagnostics.directionWrites += 1;
+        }
+      } else if (element.hasAttribute(RESPONSE_ATTR)) {
+        element.removeAttribute(RESPONSE_ATTR);
+        diagnostics.directionWrites += 1;
+      }
+      return;
+    }
     if (direction) {
       if (element.getAttribute(ATTR) !== direction) {
         element.setAttribute(ATTR, direction);
@@ -357,10 +385,36 @@ enum DirectionScript {
   }
 
   function inDirectionScope(element) {
-    return Boolean(element.closest(`${CONTENT_AREAS},${DOCUMENT_AREAS},${ROOTS}`));
+    return isResponseParagraph(element) || Boolean(element.closest(`${CONTENT_AREAS},${DOCUMENT_AREAS},${ROOTS}`));
   }
 
-  function applyMutation(record) {
+  function isResponseParagraph(element) {
+    return element.tagName === "P" && Boolean(element.closest(RESPONSE_MARKDOWN)) &&
+      !element.closest(`${RESPONSE_EXCLUDED},${EDITORS}`);
+  }
+
+  function applyResponseTable(table) {
+    if (!table.isConnected || !table.closest(RESPONSE_MARKDOWN) ||
+        table.closest(`${RESPONSE_EXCLUDED},${EDITORS}`)) return;
+    const headers = table.tHead?.rows[0]?.cells;
+    let rtl = 0;
+    let ltr = 0;
+    for (let i = 0; headers && i < Math.min(headers.length, 32); i += 1) {
+      const direction = directionFor(textFor(headers[i]).slice(0, 256));
+      if (direction === "rtl") rtl += 1;
+      if (direction === "ltr") ltr += 1;
+    }
+    // Change the table's visual column order, not its DOM order, cells, or scroll wrapper.
+    if (rtl > ltr && table.getAttribute(RESPONSE_TABLE_ATTR) !== "rtl") {
+      table.setAttribute(RESPONSE_TABLE_ATTR, "rtl");
+      diagnostics.directionWrites += 1;
+    } else if (rtl <= ltr && table.hasAttribute(RESPONSE_TABLE_ATTR)) {
+      table.removeAttribute(RESPONSE_TABLE_ATTR);
+      diagnostics.directionWrites += 1;
+    }
+  }
+
+  function applyMutation(record, changedTables) {
     const target = record.target instanceof Element ? record.target : record.target?.parentElement;
     if (target) {
       const editor = target.closest(EDITORS);
@@ -372,6 +426,10 @@ enum DirectionScript {
 
       const block = target.matches(BLOCKS) ? target : target.closest(BLOCKS);
       if (block && inDirectionScope(block)) apply(block);
+      if (changedTables && (target.tagName === "TABLE" || target.closest("thead"))) {
+        const table = target.closest("table");
+        if (table) changedTables.add(table);
+      }
     }
 
     record.addedNodes?.forEach(node => {
@@ -424,6 +482,7 @@ enum DirectionScript {
         continue;
       }
       if (element.matches(BLOCKS) && inDirectionScope(element)) apply(element);
+      if (element.tagName === "TABLE") applyResponseTable(element);
       if (element.tagName === "BUTTON" && APPROVAL_ACTION_PATTERN.test(textFor(element).trim())) {
         approvalCheckPending = true;
       }
@@ -468,7 +527,7 @@ enum DirectionScript {
     diagnostics.refreshCount += 1;
     diagnostics.stage = "refresh-enqueueing";
     const collectionStartedAt = performance.now();
-    const roots = document.querySelectorAll(`${CONTENT_AREAS},${ROOTS},${DOCUMENT_AREAS},${EDITORS}`);
+    const roots = document.querySelectorAll(`${CONTENT_AREAS},${ROOTS},${DOCUMENT_AREAS},${EDITORS},${RESPONSE_MARKDOWN}`);
     diagnostics.lastCandidateCount = 0;
     diagnostics.lastCollectionMs = Math.round((performance.now() - collectionStartedAt) * 10) / 10;
     roots.forEach(enqueueSubtree);
@@ -510,7 +569,9 @@ enum DirectionScript {
     window.__bidiFixObserver = new MutationObserver(records => {
       diagnostics.mutationCallbacks += 1;
       diagnostics.mutationRecords += records.length;
-      records.forEach(applyMutation);
+      const changedTables = new Set();
+      records.forEach(record => applyMutation(record, changedTables));
+      changedTables.forEach(applyResponseTable);
     });
     window.__bidiFixObserver.observe(document.documentElement, {
       childList: true,
